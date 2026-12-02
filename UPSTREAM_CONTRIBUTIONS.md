@@ -14,14 +14,16 @@ This document tracks the patches from `cosmic-comp-traffic` that should be contr
 | 6 | Live theme reload | Bug fix | **Ready to submit** | TBD |
 | 7 | Send frames missing workspace set | Bug fix | **Ready to submit** | TBD |
 | 8 | Output removal without unwrap | Bug fix | **Ready to submit** | TBD |
-| 9 | Fix toplevel handle VRAM leak | **Critical bug fix** | **Submitted** | [#3160](https://github.com/pop-os/cosmic-comp/pull/3160) |
+| 9 | Fix toplevel handle VRAM leak | **Critical bug fix** | **Submitted** | [#3161](https://github.com/pop-os/cosmic-comp/pull/3161) |
 | 10 | Fix DMA-BUF import feedback | **Critical bug fix** | **Ready to submit** | TBD |
 
 ---
 
-## PR #3160: VRAM/RSS Leak Fix (Submitted)
+## PR #3161: VRAM/RSS Leak Fix (Submitted)
 
-**Link**: https://github.com/pop-os/cosmic-comp/pull/3160
+**Link**: https://github.com/pop-os/cosmic-comp/pull/3161
+
+(Previous PR #3160 was closed to create this more focused version)
 
 **Problem**: Protocol handles (`ZcosmicToplevelHandleV1`) held strong references to windows, keeping `Arc<WindowInner>` and GPU textures alive indefinitely. Caused monotonic VRAM/RSS leak.
 
