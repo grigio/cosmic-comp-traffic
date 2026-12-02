@@ -56,7 +56,8 @@ git worktree add --detach --quiet "$work" "$base"
   done < "$repo_dir/patches/series"
 )
 
-if ! diff -qr "$work/src" "$repo_dir/src"; then
+# makepkg clones upstream into src/cosmic-comp when run in place; ignore it.
+if ! diff -qr -x cosmic-comp "$work/src" "$repo_dir/src"; then
   echo "ERROR: src/ is out of sync with patches/series" >&2
   status=1
 fi

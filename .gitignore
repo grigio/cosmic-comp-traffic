@@ -23,3 +23,5 @@ out/
 *.pkg.tar.zst.sha256
 *.pkg.tar.xz
 *.pkg.tar.zst.sig
+/cosmic-comp/
+/src/cosmic-comp/
