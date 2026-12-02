@@ -1,3 +1,6 @@
+# Leak fix: hold weak refs to surfaces in the toplevel-handle caches so a
+# protocol handle cannot keep GPU memory alive between refreshes. Rebased onto
+# upstream 0681eaf6; depends on the toplevel state from 0002.
 diff --git a/src/wayland/handlers/toplevel_info.rs b/src/wayland/handlers/toplevel_info.rs
 index d9d5ca31..0203080a 100644
 --- a/src/wayland/handlers/toplevel_info.rs

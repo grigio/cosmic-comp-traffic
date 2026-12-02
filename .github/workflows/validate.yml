@@ -61,8 +61,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
+        # Pinned to v23 (immutable SHA), like the other workflows.
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           profile: nix-command
       - name: Check nix formatting with alejandra
-        run: nix run nixpkgs#alejandra -- --check .
+        # The flake pins alejandra via flake.lock; `nix run nixpkgs#alejandra`
+        # silently picked whatever nixpkgs was current on the runner.
+        run: nix develop --command alejandra --check --exclude ./vendor .

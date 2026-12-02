@@ -110,8 +110,9 @@ fi
 
 if (( ${#tags[@]} == 0 )) && (( ${#extra_refs[@]} == 0 )); then
   if (( offline )); then
-    echo "no local tags >= $min_version and no --ref given; nothing to check" >&2
-    exit 0
+    # A vacuous pass would hide a broken series when CI fetches no tags.
+    echo "ERROR: no local tags >= $min_version and no --ref given; nothing to check" >&2
+    exit 1
   fi
   # No upstream 1.12.x tag exists yet: validate against upstream master, which
   # is what the common series is rebased onto.

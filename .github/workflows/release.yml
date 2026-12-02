@@ -35,7 +35,14 @@ on:
     paths:
       - PKGBUILD
       - cosmic-comp-traffic.spec
+      - release-counter
+      - Cargo.lock
       - 'patches/**'
+      - 'scripts/**'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'cargoVendorHash.nix'
+      - 'nixpkgs.toml'
       - '.github/workflows/release.yml'
 
 permissions:
@@ -174,10 +181,10 @@ jobs:
                       f"with source_ref, tag must be epoch-X.Y.Z-rc.N (got {input_tag!r})"
                   )
               base, rc = m.group(1), m.group(2)
-              if counter <= highest:
+              if counter <= highest and not force:
                   raise SystemExit(
                       f"release-counter {counter} must exceed published build {highest}; "
-                      "bump release-counter before rebuilding"
+                      "bump release-counter before rebuilding (or use force)"
                   )
               emit([{
                   "tag": input_tag,
@@ -234,10 +241,14 @@ jobs:
               "patch_files": " ".join(effective_patches(version)),
               "build_number": counter,
           } for tag, version in selected]
-          if matrix and counter <= highest:
+          # Only a rebuild of an already-published tag supersedes an asset and
+          # needs a fresh counter. A scheduled build of a brand-new upstream tag
+          # must not be blocked just because nobody bumped the counter yet.
+          rebuilding = any(tag in existing for tag, _ in selected)
+          if matrix and rebuilding and not force and counter <= highest:
               raise SystemExit(
                   f"release-counter {counter} must exceed published build {highest}; "
-                  "bump release-counter before rebuilding"
+                  "bump release-counter before rebuilding (or use force)"
               )
           emit(matrix, latest_tag)
           PY
@@ -295,7 +306,9 @@ jobs:
           path: |
             /home/builder/.cargo/registry
             /home/builder/.cargo/git
-          key: cargo-arch-${{ matrix.tag }}-${{ github.run_id }}
+          # No run_id in the key: the cache is reused across runs, and the
+          # run_id suffix made every restore a guaranteed miss.
+          key: cargo-arch-${{ matrix.tag }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             cargo-arch-${{ matrix.tag }}-
             cargo-arch-
@@ -322,9 +335,8 @@ jobs:
           cp PKGBUILD release-counter "$build_dir/"
           cp -r patches "$build_dir/"
 
-          useradd -m builder 2>/dev/null || true
-          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
-          # the cargo cache is restored as root; cargo runs as builder
+          # `builder` and its sudoers rule are created by the dedicated step
+          # above; the cargo cache is restored as root but cargo runs as builder.
           mkdir -p /home/builder/.cargo
           chown -R builder:builder /home/builder "$build_dir" /tmp/pkgout
           # --syncdeps resolves whatever the PKGBUILD asks for (including soname
@@ -494,9 +506,8 @@ jobs:
           print(f"spec declares/applies {len(names)} patches")
           PY
 
-          # Replace build date placeholder with current date in RPM format
-          build_date=$(date +"%a %b %d %Y")
-          sed -i "s/@@BUILD_DATE@@/$build_date/" "$spec"
+          # The spec falls back to the build date via %build_date, so CI does
+          # not have to patch a placeholder in the changelog.
           chown -R builder:builder /home/builder/rpmbuild
 
       - name: Build RPM package
@@ -521,8 +532,10 @@ jobs:
               --define \"cosmic_source_dir cosmic-comp-${SOURCE_REF}\""
           fi
 
+          # A non-login `su` does not source the builder's ~/.cargo/env, so the
+          # rustup-installed cargo/rustc would be missing from rpmbuild's PATH.
           su builder -s /bin/bash -c \
-            "cd /home/builder/rpmbuild && rpmbuild -ba \
+            "source /home/builder/.cargo/env && cd /home/builder/rpmbuild && rpmbuild -ba \
               --define \"_topdir /home/builder/rpmbuild\" \
               --define \"version $VERSION\" \
               --define \"cosmic_release $release\" \

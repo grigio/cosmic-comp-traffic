@@ -1,0 +1,26 @@
+# Dev ergonomics (fork-only): add `just fmt` / `just test` recipes and align
+# `just check` with CI's `-D warnings`. Rebased onto upstream 0681eaf6.
+diff --git a/cargo.just b/cargo.just
+index c05f7fff..83cb9336 100644
+--- a/cargo.just
++++ b/cargo.just
+@@ -10,9 +10,17 @@ build-release *args: (build-debug '--release' args)
+ # Compile with a vendored tarball
+ build-vendored *args: vendor-extract (build-release '--frozen --offline' args)
+ 
+-# Check for errors and linter warnings
++# Check formatting (matches the `format` CI job)
++fmt:
++    cargo fmt --all -- --check
++
++# Check for errors and linter warnings (matches the `clippy-check` CI job)
+ check *args:
+-    cargo clippy --all-features {{ args }} -- -W clippy::pedantic
++    cargo clippy --all-features {{ args }} -- -D warnings
++
++# Run the full test suite (matches the `test` CI job)
++test *args:
++    cargo test --all-features {{ args }}
+ 
+ # Remove Cargo build artifacts
+ [no-cd]

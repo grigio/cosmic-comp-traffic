@@ -15,10 +15,10 @@ bin-src := cargo-target-dir / 'release' / name
 bin-dst := bin-dir / name
 
 keybindings-src := 'data' / 'keybindings.ron'
-keybindings-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.Shortcuts' / 'v1' / 'defaults'
+keybindings-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.Shortcuts' / 'v1' / 'defaults' / 'keybindings.ron'
 
 tiling-exceptions-src := 'data' / 'tiling-exceptions.ron'
-tiling-exceptions-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.WindowRules' / 'v1' / 'tiling_exception_defaults'
+tiling-exceptions-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.WindowRules' / 'v1' / 'tiling_exception_defaults' / 'tiling-exceptions.ron'
 
 session-desktop-src := 'data' / 'cosmic.desktop'
 session-desktop-dst := share-dir / 'wayland-sessions' / 'cosmic.desktop'

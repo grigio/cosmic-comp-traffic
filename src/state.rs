@@ -1370,13 +1370,6 @@ impl Common {
 
         let shell = self.shell.read();
 
-        // A disabled output loses its workspace set, but its surface thread may
-        // still have a `SendFrames` command queued. There is nothing left to
-        // send frames to, and unwrapping here would abort the whole compositor.
-        let Some(set) = shell.workspaces.sets.get(output) else {
-            return;
-        };
-
         if let Some(session_lock) = shell.session_lock.as_ref()
             && let Some(lock_surface) = session_lock.surfaces.get(output)
         {
@@ -1419,6 +1412,13 @@ impl Common {
                 )
             }
         }
+
+        // A disabled output loses its workspace set, but its surface thread may
+        // still have a `SendFrames` command queued. There is nothing left to
+        // send frames to, and unwrapping here would abort the whole compositor.
+        let Some(set) = shell.workspaces.sets.get(output) else {
+            return;
+        };
 
         set.sticky_layer.mapped().for_each(|mapped| {
             for (window, _) in mapped.windows() {

@@ -36,11 +36,18 @@ if [[ -z $version || $version != "$pkgver_default" ]]; then
   echo "ERROR: nixpkgs.toml version ($version) and PKGBUILD default pkgver ($pkgver_default) disagree" >&2
   status=1
 fi
+# The RPM spec keeps a literal default because rpmbuild cannot read nixpkgs.toml.
+spec_version=$(sed -n 's/^%{!?version: %define version \([^}]*\)}.*/\1/p' cosmic-comp-traffic.spec | head -n 1)
+if [[ -n $version && -n $spec_version && $version != "$spec_version" ]]; then
+  echo "ERROR: nixpkgs.toml version ($version) and RPM spec default ($spec_version) disagree" >&2
+  status=1
+fi
 if [[ -n $version ]] && git rev-parse --verify --quiet "refs/tags/epoch-$version^{commit}" >/dev/null; then
   base_commit=$(git rev-parse "$base^{commit}")
   tag_commit=$(git rev-parse "epoch-$version^{commit}")
   if [[ $base_commit != "$tag_commit" ]]; then
-    echo "warning: src base $base is not the epoch-$version tag ($tag_commit)" >&2
+    echo "ERROR: src base $base is not the epoch-$version tag ($tag_commit)" >&2
+    status=1
   fi
 fi
 
@@ -68,6 +75,30 @@ fi
 for dir in cosmic-comp-config cosmic-comp-ipc data resources; do
   if ! diff -qr "$work/$dir" "$repo_dir/$dir"; then
     echo "ERROR: $dir is out of sync with upstream $base" >&2
+    status=1
+  fi
+done
+
+# The RPM spec rewrites its declarations in CI, but a plain `rpmbuild -ba`
+# uses the static list, so it must still match the series.
+mapfile -t spec_patches < <(sed -n 's/^Patch[0-9]*:[[:space:]]*\([^[:space:]]*\).*/\1/p' cosmic-comp-traffic.spec)
+mapfile -t series_patches < <(while IFS= read -r name || [[ -n $name ]]; do
+  name=${name%%#*}; name=${name//[[:space:]]/}
+  [[ -n $name ]] && printf '%s\n' "$name"
+done < patches/series)
+if [[ ${spec_patches[*]:-} != "${series_patches[*]:-}" ]]; then
+  echo "ERROR: RPM spec PatchN list does not match patches/series" >&2
+  echo "  spec:   ${spec_patches[*]:-}" >&2
+  echo "  series: ${series_patches[*]:-}" >&2
+  status=1
+fi
+
+# Build metadata consumed by the Nix/Cargo paths. The worktree already has the
+# patch stack applied, so this catches drift outside src/ as well.
+for file in Cargo.toml Cargo.lock build.rs justfile cargo.just i18n.toml \
+            rust-toolchain.toml rustfmt.toml; do
+  if ! diff -q "$work/$file" "$repo_dir/$file" >/dev/null; then
+    echo "ERROR: $file is out of sync with $base + patches/series" >&2
     status=1
   fi
 done

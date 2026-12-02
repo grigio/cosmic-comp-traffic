@@ -17,6 +17,7 @@ pkgver=${COSMIC_COMP_VERSION:-1.12.0}
 # the value; local builds read the same file so they are never "older" than a
 # published package.
 pkgrel=${COSMIC_COMP_PKGREL:-$(cat "${startdir:-.}/release-counter")}
+[[ $pkgrel =~ ^[0-9]+$ ]] || { echo "invalid pkgrel: $pkgrel" >&2; exit 1; }
 epoch=1
 pkgdesc='Compositor for the COSMIC desktop environment with macOS-style traffic-light decorations'
 arch=(x86_64)
@@ -148,5 +149,7 @@ build() {
 
 package() {
   cd cosmic-comp
-  just rootdir="${pkgdir}" install
+  # Same file set as the RPM spec: binary, config data, session desktop file
+  # and the three systemd user units (README.md promises identical installs).
+  just rootdir="${pkgdir}" install-bare-session
 }

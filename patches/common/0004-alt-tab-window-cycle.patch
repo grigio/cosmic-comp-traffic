@@ -1,3 +1,5 @@
+# Fork UX: Alt+Tab cycles windows within the active workspace. Rebased onto
+# upstream 0681eaf6; depends on the toplevel state added by 0002.
 diff --git a/src/input/actions.rs b/src/input/actions.rs
 index 6015ff85..f82090f8 100644
 --- a/src/input/actions.rs
@@ -182,7 +184,7 @@ index 6015ff85..f82090f8 100644
          let mut shell = self.common.shell.write();
  
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 89c76190..86c3c201 100644
+index ab3cd97c..4b6b519f 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
 @@ -1639,6 +1639,7 @@ impl Common {

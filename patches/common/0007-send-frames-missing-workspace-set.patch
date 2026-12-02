@@ -1,22 +1,12 @@
+# Crash fix: a queued SendFrames command for a removed output used to unwrap
+# a missing workspace set. Rebased onto upstream 0681eaf6; the guard sits
+# immediately before the sticky-layer loop so lock/cursor/DnD callbacks still
+# run. 0008 builds on the resulting `set` binding.
 diff --git a/src/state.rs b/src/state.rs
-index 313a13ad..64494124 100644
+index 69a015c0..f2821bf9 100644
 --- a/src/state.rs
 +++ b/src/state.rs
-@@ -1364,6 +1364,13 @@ impl Common {
- 
-         let shell = self.shell.read();
- 
-+        // A disabled output loses its workspace set, but its surface thread may
-+        // still have a `SendFrames` command queued. There is nothing left to
-+        // send frames to, and unwrapping here would abort the whole compositor.
-+        let Some(set) = shell.workspaces.sets.get(output) else {
-+            return;
-+        };
-+
-         if let Some(session_lock) = shell.session_lock.as_ref()
-             && let Some(lock_surface) = session_lock.surfaces.get(output)
-         {
-@@ -1407,19 +1414,12 @@ impl Common {
+@@ -1414,19 +1414,19 @@ impl Common {
              }
          }
  
@@ -33,6 +23,13 @@ index 313a13ad..64494124 100644
 -                    window.send_frame(output, time, throttle, should_send);
 -                }
 -            });
++        // A disabled output loses its workspace set, but its surface thread may
++        // still have a `SendFrames` command queued. There is nothing left to
++        // send frames to, and unwrapping here would abort the whole compositor.
++        let Some(set) = shell.workspaces.sets.get(output) else {
++            return;
++        };
++
 +        set.sticky_layer.mapped().for_each(|mapped| {
 +            for (window, _) in mapped.windows() {
 +                let throttle = throttle(&window, window.x11_surface().is_some());

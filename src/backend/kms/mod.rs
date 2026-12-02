@@ -145,7 +145,7 @@ pub fn init_backend(
 
         syncobj_state: None,
         dmabuf_global: None,
-        feedback_dirty: false,
+        feedback_dirty: true, // force the initial feedback build at startup
     });
 
     // manually add already present gpus
@@ -698,8 +698,12 @@ impl State {
             );
         }
 
-        let Ok(default_feedback) = feedback.build() else {
-            return;
+        let default_feedback = match feedback.build() {
+            Ok(feedback) => feedback,
+            Err(err) => {
+                warn!(?err, "Failed to build default dmabuf feedback");
+                return;
+            }
         };
         self.common
             .dmabuf_state

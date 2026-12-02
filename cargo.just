@@ -10,9 +10,17 @@ build-release *args: (build-debug '--release' args)
 # Compile with a vendored tarball
 build-vendored *args: vendor-extract (build-release '--frozen --offline' args)
 
-# Check for errors and linter warnings
+# Check formatting (matches the `format` CI job)
+fmt:
+    cargo fmt --all -- --check
+
+# Check for errors and linter warnings (matches the `clippy-check` CI job)
 check *args:
-    cargo clippy --all-features {{ args }} -- -W clippy::pedantic
+    cargo clippy --all-features {{ args }} -- -D warnings
+
+# Run the full test suite (matches the `test` CI job)
+test *args:
+    cargo test --all-features {{ args }}
 
 # Remove Cargo build artifacts
 [no-cd]

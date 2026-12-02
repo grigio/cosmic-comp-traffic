@@ -1,3 +1,5 @@
+# Fork UX: three-finger horizontal swipe switches workspaces. Rebased onto
+# upstream 0681eaf6; keeps upstream's existing gesture pipeline intact.
 diff --git a/src/input/mod.rs b/src/input/mod.rs
 index 496fa076..ca93f3a2 100644
 --- a/src/input/mod.rs

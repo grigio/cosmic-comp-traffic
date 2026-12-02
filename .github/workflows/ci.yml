@@ -94,7 +94,9 @@ jobs:
           fetch-depth: 0
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
+        # Pinned to v23 (immutable SHA) so a maintainer's @main rewrite cannot
+        # change the CI environment without a review in this repo.
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           profile: nix-command
           extra-conf: |
@@ -107,4 +109,7 @@ jobs:
         run: nix build .#default --print-build-logs
 
       - name: Flake dev-shell check
-        run: nix shell .#default
+        # `nix shell .#default` installs the built package into a shell, which
+        # proves nothing about the dev-shell the README tells contributors to
+        # use. Enter the actual devShell and check the toolchain is present.
+        run: nix develop --command cargo --version

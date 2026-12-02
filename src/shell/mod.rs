@@ -3358,7 +3358,7 @@ impl Shell {
 
         if &from_output == to_output
             && to_idx.checked_sub(1).is_some_and(|idx| idx == from_idx)
-            && to_idx == self.workspaces.len(to_output) - 1
+            && self.workspaces.len(to_output).checked_sub(1) == Some(to_idx)
             && self
                 .workspaces
                 .get(from_idx, &from_output)

@@ -106,6 +106,11 @@ inputs.cosmic-comp-traffic.url = "github:grigio/cosmic-comp-traffic";
 }
 ```
 
+The module adds the package to `environment.systemPackages`. The Nix package
+itself ships the compositor binary; the session desktop file and systemd user
+units are provided by the Arch/RPM packages (and can be installed separately
+from `data/` when using Nix).
+
 ### Arch Linux
 
 Packages are built automatically for each upstream release and published to GitHub Releases. Install with:
@@ -216,6 +221,6 @@ This fork tracks [pop-os/cosmic-comp](https://github.com/pop-os/cosmic-comp). Pa
 
 ## License
 
-GPL-3.0-or-later - see [LICENSE](LICENSE)
+GPL-3.0-only - see [LICENSE](LICENSE)
 
 Based on COSMIC Comp by System76/Pop!_OS, licensed under GPL-3.0-only.

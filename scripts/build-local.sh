@@ -20,7 +20,11 @@ if [[ -z $version ]]; then
 fi
 version=${version#epoch-}
 
-pkgrel=$(git -C "$repo_dir" rev-list --count HEAD -- PKGBUILD patches .github/workflows/release.yml)
+# Use the same monotonic counter the release workflow and RPM spec use, so a
+# local build is never older than a published package. Allow an explicit
+# override for testing a rebuild without bumping the counter.
+pkgrel=${COSMIC_COMP_PKGREL:-$(cat "$repo_dir/release-counter")}
+[[ $pkgrel =~ ^[0-9]+$ ]] || { echo "invalid pkgrel: $pkgrel" >&2; exit 1; }
 (( pkgrel >= 1 )) || pkgrel=1
 
 echo "==> cosmic-comp $version, pkgrel $pkgrel"

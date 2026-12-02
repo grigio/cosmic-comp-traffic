@@ -1,3 +1,6 @@
+# Fork feature: implement wlr_gamma_control_v1 so clients can set per-output
+# colour ramps. Rebased onto upstream 0681eaf6; 0010 relies on the reapply
+# hook this patch adds to KmsGuard.
 diff --git a/src/backend/kms/mod.rs b/src/backend/kms/mod.rs
 index df06dd67..1cf02230 100644
 --- a/src/backend/kms/mod.rs

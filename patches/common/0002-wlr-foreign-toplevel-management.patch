@@ -1,5 +1,8 @@
+# Fork feature: implement wlr_foreign_toplevel_manager_v1 so third-party WLR
+# clients (e.g. Waybar) can list and control COSMIC toplevels. Rebased onto
+# upstream 0681eaf6; touches the same Shell/State sites as 0004/0009.
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 108307b1..89c76190 100644
+index be53df4e..ab3cd97c 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
 @@ -1641,6 +1641,12 @@ impl Common {
@@ -16,7 +19,7 @@ index 108307b1..89c76190 100644
          if let Some(mut a11y_keyboard_monitor) = self.dbus_state.a11y_keyboard_monitor() {
              a11y_keyboard_monitor.refresh();
 diff --git a/src/state.rs b/src/state.rs
-index e3d170b9..bde1a5d1 100644
+index e88f00cc..15f98801 100644
 --- a/src/state.rs
 +++ b/src/state.rs
 @@ -26,6 +26,7 @@ use crate::{
@@ -93,7 +96,7 @@ index 48aa8337..614921f7 100644
 +pub mod wlr_foreign_toplevel;
  pub mod workspace;
 diff --git a/src/wayland/protocols/toplevel_info.rs b/src/wayland/protocols/toplevel_info.rs
-index 3146adc3..8af29477 100644
+index 5445e90c..89ce36c7 100644
 --- a/src/wayland/protocols/toplevel_info.rs
 +++ b/src/wayland/protocols/toplevel_info.rs
 @@ -92,6 +92,12 @@ impl ToplevelStateInner {

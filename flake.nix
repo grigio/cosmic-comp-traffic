@@ -11,6 +11,7 @@
   };
 
   outputs = inputs @ {
+    self,
     nixpkgs,
     parts,
     nix-filter,
@@ -118,8 +119,30 @@
         packages.default = cosmic-comp-traffic;
 
         devShells.default = pkgs.mkShell {
-          buildInputs = [cosmic-comp-traffic] ++ sysDeps;
+          # README documents `nix develop` followed by cargo test/build, so the
+          # shell must carry the toolchain, not just the built package.
+          buildInputs =
+            [cosmic-comp-traffic]
+            ++ sysDeps
+            ++ (with pkgs; [cargo rustc pkg-config alejandra]);
           LD_LIBRARY_PATH = lib.makeLibraryPath sysDeps;
+        };
+      };
+
+      # Backs the `programs.cosmic-comp-traffic.enable` snippet in README.md.
+      flake.nixosModules.default = {
+        config,
+        lib,
+        pkgs,
+        ...
+      }: let
+        cfg = config.programs.cosmic-comp-traffic;
+      in {
+        options.programs.cosmic-comp-traffic.enable = lib.mkEnableOption ''
+          cosmic-comp with macOS-style traffic-light decorations
+        '';
+        config = lib.mkIf cfg.enable {
+          environment.systemPackages = [self.packages.${pkgs.system}.default];
         };
       };
     };

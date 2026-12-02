@@ -1,3 +1,7 @@
+# General fix (worth upstreaming): blacklist dmabuf formats EGL cannot import,
+# rebuild default feedback from a dirty flag, and force the first build at
+# startup. Rebased onto upstream 0681eaf6; 0005 supplies the gamma reapply
+# hook used by the KmsGuard hunk here.
 diff --git a/src/backend/kms/device.rs b/src/backend/kms/device.rs
 index 2eb14d14..2c3c0c61 100644
 --- a/src/backend/kms/device.rs
@@ -132,7 +136,7 @@ index 2eb14d14..2c3c0c61 100644
          })
      }
 diff --git a/src/backend/kms/mod.rs b/src/backend/kms/mod.rs
-index 1cf02230..7a421160 100644
+index 1cf02230..b0d8cdc4 100644
 --- a/src/backend/kms/mod.rs
 +++ b/src/backend/kms/mod.rs
 @@ -5,7 +5,9 @@ use crate::{
@@ -168,7 +172,7 @@ index 1cf02230..7a421160 100644
  
          syncobj_state: None,
          dmabuf_global: None,
-+        feedback_dirty: false,
++        feedback_dirty: true, // force the initial feedback build at startup
      });
  
      // manually add already present gpus
@@ -184,7 +188,7 @@ index 1cf02230..7a421160 100644
              let feedback = DmabufFeedbackBuilder::new(node.dev_id(), primary_formats.clone())
                  .build()
                  .unwrap();
-@@ -642,47 +646,73 @@ impl State {
+@@ -642,47 +646,77 @@ impl State {
          Ok(())
      }
  
@@ -276,8 +280,12 @@ index 1cf02230..7a421160 100644
              );
          }
 +
-+        let Ok(default_feedback) = feedback.build() else {
-+            return;
++        let default_feedback = match feedback.build() {
++            Ok(feedback) => feedback,
++            Err(err) => {
++                warn!(?err, "Failed to build default dmabuf feedback");
++                return;
++            }
 +        };
 +        self.common
 +            .dmabuf_state
@@ -294,7 +302,7 @@ index 1cf02230..7a421160 100644
      }
  
      fn refresh_devices(&mut self, refresh_primary: bool, added_outputs: Vec<Output>) {
-@@ -724,6 +754,7 @@ impl KmsState {
+@@ -724,6 +758,7 @@ impl KmsState {
          _global: &DmabufGlobal,
          dmabuf: Dmabuf,
      ) -> Result<DrmNode> {
@@ -302,7 +310,7 @@ index 1cf02230..7a421160 100644
          let device_node = dmabuf
              .node()
              .unwrap_or_else(|| self.primary_node.read().unwrap().unwrap());
-@@ -739,11 +770,19 @@ impl KmsState {
+@@ -739,11 +774,19 @@ impl KmsState {
          // If device advertised to client doesn't support format/modifier, select
          // first device that does. This is needed for image-copy from
          // output/toplevel on a different node.
@@ -324,7 +332,7 @@ index 1cf02230..7a421160 100644
                  .context("Dmabuf cannot be imported on any gpu")?;
          }
  
-@@ -757,20 +796,39 @@ impl KmsState {
+@@ -757,20 +800,39 @@ impl KmsState {
              false
          };
  
@@ -378,7 +386,7 @@ index 1cf02230..7a421160 100644
  
          let node = device.inner.render_node;
          dmabuf.set_node(node);
-@@ -1189,6 +1247,12 @@ impl KmsGuard<'_> {
+@@ -1189,6 +1251,12 @@ impl KmsGuard<'_> {
          }
  
          if !test_only {

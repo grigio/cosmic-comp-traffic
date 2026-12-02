@@ -1,0 +1,20 @@
+# Install fix: point the keybindings/tiling-exceptions destinations at the
+# actual filenames instead of their parent directories, so `just install`
+# installs the same file set as the RPM spec. Rebased onto upstream 0681eaf6.
+diff --git a/justfile b/justfile
+index 05db4b52..e456c0ab 100644
+--- a/justfile
++++ b/justfile
+@@ -15,10 +15,10 @@ bin-src := cargo-target-dir / 'release' / name
+ bin-dst := bin-dir / name
+ 
+ keybindings-src := 'data' / 'keybindings.ron'
+-keybindings-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.Shortcuts' / 'v1' / 'defaults'
++keybindings-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.Shortcuts' / 'v1' / 'defaults' / 'keybindings.ron'
+ 
+ tiling-exceptions-src := 'data' / 'tiling-exceptions.ron'
+-tiling-exceptions-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.WindowRules' / 'v1' / 'tiling_exception_defaults'
++tiling-exceptions-dst := share-dir / 'cosmic' / 'com.system76.CosmicSettings.WindowRules' / 'v1' / 'tiling_exception_defaults' / 'tiling-exceptions.ron'
+ 
+ session-desktop-src := 'data' / 'cosmic.desktop'
+ session-desktop-dst := share-dir / 'wayland-sessions' / 'cosmic.desktop'

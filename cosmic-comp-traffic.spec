@@ -1,4 +1,10 @@
 Name:           cosmic-comp-traffic
+# CI passes --define "version X.Y.Z"; local rpmbuilds get the last version this
+# spec was written against rather than failing on an undefined macro.
+%{!?version: %define version 1.12.0}
+# The changelog date is injected by CI; locally use the build date so the
+# placeholder never reaches rpmbuild's changelog parser.
+%{!?build_date: %define build_date %(date '+%a %b %d %Y')}
 Version:        %{version}
 # The CI passes -D "cosmic_release N" derived from the commit count; keep a
 # default for local builds. This must match the release number the publish
@@ -30,6 +36,10 @@ Patch6:         0007-send-frames-missing-workspace-set.patch
 Patch7:         0008-output-removal-without-unwrap.patch
 Patch8:         0009-fix-toplevel-handle-vram-leak.patch
 Patch9:         0010-fix-dmabuf-import-feedback.patch
+Patch10:        0011-reduce-allocations.patch
+Patch11:        0012-cargo-metadata.patch
+Patch12:        0013-justfile-install-destinations.patch
+Patch13:        0014-just-recipes.patch
 # <<< RPM PATCH DECLARATIONS
 
 BuildRequires:  cargo
@@ -83,10 +93,23 @@ git apply --whitespace=nowarn -p1 %{_sourcedir}/0007-send-frames-missing-workspa
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0008-output-removal-without-unwrap.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0009-fix-toplevel-handle-vram-leak.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0010-fix-dmabuf-import-feedback.patch
+git apply --whitespace=nowarn -p1 %{_sourcedir}/0011-reduce-allocations.patch
+git apply --whitespace=nowarn -p1 %{_sourcedir}/0012-cargo-metadata.patch
+git apply --whitespace=nowarn -p1 %{_sourcedir}/0013-justfile-install-destinations.patch
+git apply --whitespace=nowarn -p1 %{_sourcedir}/0014-just-recipes.patch
 # <<< RPM PATCH APPLICATION
 
-# Use thin LTO instead of fat LTO for faster builds
+# Use thin LTO instead of fat LTO for faster builds. Fail loudly if upstream
+# changed the profile so the sed becomes a no-op.
+grep -q 'lto = "fat"' Cargo.toml || {
+  echo "Cargo.toml no longer has lto = \"fat\"; update the spec" >&2
+  exit 1
+}
 sed -i 's/lto = "fat"/lto = "thin"/' Cargo.toml
+grep -q 'lto = "thin"' Cargo.toml || {
+  echo "failed to switch Cargo.toml to thin LTO" >&2
+  exit 1
+}
 
 # Add rpm profile for Fedora rust-packaging macros
 if ! grep -q '^\[profile.rpm\]' Cargo.toml; then
@@ -140,5 +163,5 @@ install -Dm0755 data/cosmic-service %{buildroot}%{_bindir}/cosmic-service
 %{_libdir}/systemd/user/cosmic-comp.service
 
 %changelog
-* @@BUILD_DATE@@ Grigio <grigio.org> - %{version}-%{release}
+* %{build_date} Grigio <grigio.org> - %{version}-%{release}
 - Initial package for Fedora

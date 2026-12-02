@@ -1,5 +1,8 @@
+# Crash fix: replace unwraps on a removed output's workspace set with safe
+# fallbacks, and use checked_sub for `len() - 1` now that len() returns 0 for
+# a missing set. Rebased onto upstream 0681eaf6; depends on 0007.
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 87b7a889..e0d9e1b7 100644
+index 232b8633..635081db 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
 @@ -1388,12 +1388,16 @@ impl Workspaces {
@@ -31,7 +34,7 @@ index 87b7a889..e0d9e1b7 100644
      }
  
      pub fn iter(&self) -> impl Iterator<Item = (&Output, &WorkspaceSet)> {
-@@ -2141,16 +2144,19 @@ impl Shell {
+@@ -2129,16 +2132,19 @@ impl Shell {
              // sticky window ?
              .or_else(|| {
                  self.outputs().find(|o| {
@@ -56,7 +59,16 @@ index 87b7a889..e0d9e1b7 100644
  
                      workspace
                          .get_fullscreen_surfaces()
-@@ -4260,7 +4266,9 @@ impl Shell {
+@@ -3352,7 +3358,7 @@ impl Shell {
+ 
+         if &from_output == to_output
+             && to_idx.checked_sub(1).is_some_and(|idx| idx == from_idx)
+-            && to_idx == self.workspaces.len(to_output) - 1
++            && self.workspaces.len(to_output).checked_sub(1) == Some(to_idx)
+             && self
+                 .workspaces
+                 .get(from_idx, &from_output)
+@@ -4264,7 +4270,9 @@ impl Shell {
              return FocusResult::None;
          }
  
@@ -68,10 +80,10 @@ index 87b7a889..e0d9e1b7 100644
          let workspace = &set.workspaces[set.active];
  
 diff --git a/src/state.rs b/src/state.rs
-index 64494124..6827d855 100644
+index f2821bf9..2ddb8cab 100644
 --- a/src/state.rs
 +++ b/src/state.rs
-@@ -1192,31 +1192,30 @@ impl Common {
+@@ -1199,31 +1199,30 @@ impl Common {
              }
          }
  

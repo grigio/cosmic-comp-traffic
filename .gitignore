@@ -1,4 +1,5 @@
 debian/*
+!debian/README.md
 !debian/cfs-tweak.service
 !debian/changelog
 !debian/control
