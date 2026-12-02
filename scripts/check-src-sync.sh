@@ -29,6 +29,8 @@ status=0
 
 # Packaging metadata must agree on the tracked upstream epoch.
 version=$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' nixpkgs.toml | head -n 1)
+# The ${...} in the sed expression below is a literal PKGBUILD pattern, not a shell expansion.
+# shellcheck disable=SC2016
 pkgver_default=$(sed -n 's/^pkgver=${COSMIC_COMP_VERSION:-\([^}]*\)}.*/\1/p' PKGBUILD | head -n 1)
 if [[ -z $version || $version != "$pkgver_default" ]]; then
   echo "ERROR: nixpkgs.toml version ($version) and PKGBUILD default pkgver ($pkgver_default) disagree" >&2
