@@ -127,6 +127,19 @@ if [ -d "$HOME/.cargo" ] && [ ! -e .cargo ]; then
 fi
 
 %build
+# Keep rustup on this tree's pinned toolchain for the whole build. Several
+# vendored dependencies (e.g. smithay-clipboard) ship their own `rust-toolchain`
+# file pinning "nightly"; with rustup shims on PATH a build script running
+# inside such a checkout silently switches compiler, and cargo then fails with
+# E0514 "found crate ... compiled by an incompatible version of rustc".
+# RUSTUP_TOOLCHAIN overrides every nested toolchain file. Fail loudly if the
+# pin cannot be read so the build never falls back to a mixed-toolchain state.
+toolchain=$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' rust-toolchain.toml | head -n 1)
+[ -n "$toolchain" ] || {
+  echo "cannot read pinned toolchain from rust-toolchain.toml" >&2
+  exit 1
+}
+export RUSTUP_TOOLCHAIN="$toolchain"
 export RUSTFLAGS="${RUSTFLAGS} -C link-arg=-fuse-ld=lld"
 export CARGO_BUILD_RELEASE=true
 export CARGO_BUILD_FROZEN=true
