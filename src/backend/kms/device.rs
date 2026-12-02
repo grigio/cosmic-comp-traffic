@@ -112,10 +112,12 @@ pub struct Device {
     /// transient EGL error nor one buggy client can disable a good modifier for
     /// everyone.
     pending_format_failures: HashMap<Format, HashMap<Option<ClientId>, usize>>,
+    // Pre-sized: typically few problematic formats
     /// When a format was blacklisted. It is retried after [`BLACKLIST_TTL`] so a
     /// GPU reset that caused a burst of failures cannot poison a format forever.
     failed_since: HashMap<Format, Instant>,
     event_token: Option<RegistrationToken>,
+    // Pre-sized: typically few problematic formats
 }
 
 impl Device {

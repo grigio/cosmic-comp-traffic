@@ -80,6 +80,7 @@ use smithay::{
     },
     wayland::seat::WaylandFocus,
 };
+use smallvec::SmallVec;
 use std::{
     borrow::Cow,
     fmt,
@@ -111,7 +112,8 @@ impl fmt::Debug for CosmicStack {
 
 #[derive(Debug)]
 pub struct CosmicStackInternal {
-    windows: Vec<CosmicSurface>,
+    // SmallVec: typically 1-5 windows per stack, avoids heap allocation for common case
+    windows: SmallVec<[CosmicSurface; 4]>,
     // Index of active window
     active: usize,
     activated: bool,
@@ -183,7 +185,7 @@ impl CosmicStack {
         appearance: AppearanceConfig,
     ) -> CosmicStack {
         theme.transparent = theme.cosmic().frosted_windows;
-        let windows = windows.map(Into::into).collect::<Vec<_>>();
+        let windows: SmallVec<[CosmicSurface; 4]> = windows.map(Into::into).collect();
         assert!(!windows.is_empty());
 
         for window in &windows {
@@ -1396,7 +1398,7 @@ impl SpaceElement for CosmicStack {
             // don't let the stack become empty
             let old_active = p.active;
             let active = p.windows[old_active].clone();
-            p.windows.retain(IsAlive::alive);
+            p.windows.retain(|w| IsAlive::alive(w));
             if p.windows.is_empty() {
                 p.windows.push(active);
             }
