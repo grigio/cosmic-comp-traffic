@@ -103,6 +103,21 @@ for file in Cargo.toml Cargo.lock build.rs justfile cargo.just i18n.toml \
   fi
 done
 
+# cosmic-config loads the "defaults" and "tiling_exception_defaults" keys as
+# flat files named after the key. Installing <key>/<file>.ron instead makes the
+# read fail with EISDIR, leaving every shortcut (including Alt+Tab) unbound.
+while IFS='|' read -r file bad; do
+  if grep -Fq -- "$bad" "$repo_dir/$file"; then
+    echo "ERROR: $file installs defaults into a directory: $bad" >&2
+    status=1
+  fi
+done <<'EOF'
+justfile|/ 'defaults' / 'keybindings.ron'
+justfile|/ 'tiling_exception_defaults' / 'tiling-exceptions.ron'
+cosmic-comp-traffic.spec|/v1/defaults/keybindings.ron
+cosmic-comp-traffic.spec|/v1/tiling_exception_defaults/tiling-exceptions.ron
+EOF
+
 if (( status != 0 )); then
   echo "Regenerate the tree from upstream $base with the patch series applied." >&2
   exit 1

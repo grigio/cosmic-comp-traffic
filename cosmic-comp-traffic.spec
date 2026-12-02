@@ -38,8 +38,7 @@ Patch8:         0009-fix-toplevel-handle-vram-leak.patch
 Patch9:         0010-fix-dmabuf-import-feedback.patch
 Patch10:        0011-reduce-allocations.patch
 Patch11:        0012-cargo-metadata.patch
-Patch12:        0013-justfile-install-destinations.patch
-Patch13:        0014-just-recipes.patch
+Patch12:        0014-just-recipes.patch
 # <<< RPM PATCH DECLARATIONS
 
 BuildRequires:  cargo
@@ -95,7 +94,6 @@ git apply --whitespace=nowarn -p1 %{_sourcedir}/0009-fix-toplevel-handle-vram-le
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0010-fix-dmabuf-import-feedback.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0011-reduce-allocations.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0012-cargo-metadata.patch
-git apply --whitespace=nowarn -p1 %{_sourcedir}/0013-justfile-install-destinations.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0014-just-recipes.patch
 # <<< RPM PATCH APPLICATION
 
@@ -154,9 +152,11 @@ export CARGO_BUILD_FROZEN=true
 # into place directly.
 install -Dm0755 target/rpm/cosmic-comp %{buildroot}%{_bindir}/cosmic-comp
 
-# Install additional data files
-install -Dm0644 data/keybindings.ron %{buildroot}%{_datadir}/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults/keybindings.ron
-install -Dm0644 data/tiling-exceptions.ron %{buildroot}%{_datadir}/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults/tiling-exceptions.ron
+# Install additional data files. cosmic-config loads these with
+# context.get::<T>("defaults") / ("tiling_exception_defaults"), i.e. as flat
+# files named after the key, not as <key>/<name>.ron directories.
+install -Dm0644 data/keybindings.ron %{buildroot}%{_datadir}/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
+install -Dm0644 data/tiling-exceptions.ron %{buildroot}%{_datadir}/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults
 install -Dm0644 data/cosmic.desktop %{buildroot}%{_datadir}/wayland-sessions/cosmic.desktop
 install -Dm0644 data/cosmic-session.target %{buildroot}%{_libdir}/systemd/user/cosmic-session.target
 install -Dm0644 data/cosmic-session-pre.target %{buildroot}%{_libdir}/systemd/user/cosmic-session-pre.target
@@ -168,8 +168,8 @@ install -Dm0755 data/cosmic-service %{buildroot}%{_bindir}/cosmic-service
 %doc README.md
 %{_bindir}/cosmic-comp
 %{_bindir}/cosmic-service
-%{_datadir}/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults/keybindings.ron
-%{_datadir}/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults/tiling-exceptions.ron
+%{_datadir}/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
+%{_datadir}/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults
 %{_datadir}/wayland-sessions/cosmic.desktop
 %{_libdir}/systemd/user/cosmic-session.target
 %{_libdir}/systemd/user/cosmic-session-pre.target

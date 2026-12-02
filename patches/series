@@ -25,6 +25,9 @@
 0010-fix-dmabuf-import-feedback.patch
 0011-reduce-allocations.patch
 0012-cargo-metadata.patch
-0013-justfile-install-destinations.patch
-
 0014-just-recipes.patch
+
+# NOTE: do not re-add a patch that changes the justfile install destinations.
+# cosmic-config reads keys "defaults" and "tiling_exception_defaults" as flat
+# files; installing them as <key>/<file>.ron makes the reads fail with EISDIR
+# and silently drops every shortcut, including Alt+Tab.
