@@ -163,6 +163,21 @@ check_ref() {
 
   (
     cd "$tree"
+    # A patch that reverse-applies to the pristine tree is already upstream.
+    # Warn about it so a rebase does not silently carry a redundant patch.
+    while IFS= read -r name || [[ -n $name ]]; do
+      name=${name%%#*}
+      name=${name//[[:space:]]/}
+      [[ -z $name ]] && continue
+      patch="$repo_dir/patches/common/$name"
+      if [[ -n $version && -f "$repo_dir/patches/$version/$name" ]]; then
+        patch="$repo_dir/patches/$version/$name"
+      fi
+      if git apply --whitespace=nowarn --check --reverse -p1 "$patch" 2>/dev/null; then
+        echo "warning: $name reverse-applies cleanly to $label (already upstream?)" >&2
+      fi
+    done < "$repo_dir/$series"
+
     # A version-specific patch with the same name replaces the common one.
     declare -A applied_names=()
     while IFS= read -r name || [[ -n $name ]]; do

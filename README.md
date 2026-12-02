@@ -18,12 +18,13 @@ This is the COSMIC compositor with traffic-light close/minimize/maximize buttons
 - **Output removal fixes** - Avoid unwrap panics on output removal
 - **Toplevel handle lifetime fixes** - Weak references avoid pinning closed windows and their GPU textures
 - **DMABUF import feedback fixes** - Stop advertising formats the compositor cannot import
+- **Allocation reductions** - SmallVec window stacks, pre-sized DMA-BUF maps
 
 `patches/series` defines the common patch order. Every build uses the *effective*
 list derived from it: series entries with a same-named `patches/<version>/`
-override substituted, plus any version-only extras. For `epoch-1.11.0` that also
-includes `0009-clippy-needless-bool.patch`. Arch, RPM and the published release
-notes are all generated from that same list, so no patch is silently omitted.
+override substituted, plus any version-only extras. No version-specific
+overrides are currently needed. Arch, RPM and the published release notes are
+all generated from that same list, so no patch is silently omitted.
 
 Support for `epoch-1.11.0` and older was dropped: packages are built for
 `epoch-1.12.0` and newer tags, plus pre-releases built from upstream master.

@@ -17,7 +17,7 @@ default = "cosmic-comp-traffic"
 [package]
 # Upstream epoch this fork currently targets. Used as the Nix package version
 # instead of a git hash or a literal "dirty".
-version = "1.11.0"
+version = "1.12.0"
 
 [devShells]
 default = [

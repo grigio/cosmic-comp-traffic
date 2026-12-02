@@ -151,6 +151,6 @@ Add performance benchmarks for:
 5. Commit updated `src/` and patches together
 
 ### Version-Specific Patches
-- Only `patches/1.11.0/` exists (archived, no longer built)
+- No `patches/<version>/` overrides currently exist (1.11.0 archive removed)
 - Current `MIN_VERSION: 1.12.0` means no version-specific patches needed
 - If needed in future: `patches/<version>/<patch-name>.patch` overrides common

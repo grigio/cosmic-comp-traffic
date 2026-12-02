@@ -12,12 +12,12 @@
 - `src/shell/element/stack.rs` - window collections
 - `src/backend/kms/surface/mod.rs` - feedback maps
 
-### 3. Pre-size HashMaps
+### 3. Pre-size HashMaps — DONE (patch 0011)
 **Files**:
-- `src/backend/kms/surface/mod.rs:119` - `feedback: HashMap<DrmNode, SurfaceDmabufFeedback>` 
-- `src/backend/kms/device.rs` - `pending_format_failures`, `failed_since`
+- `src/backend/kms/surface/mod.rs` - `feedback: HashMap::with_capacity(2)`
+- `src/backend/kms/device.rs` - `pending_format_failures` / `failed_since` with capacity 8
 
-### 4. Use `smallvec` for Small Collections
+### 4. Use `smallvec` for Small Collections — DONE (patch 0011)
 **Candidates**:
 - `CosmicStackInternal::windows` (typically 1-5 windows)
 - `CosmicWindowInternal` traffic lights (always 3)

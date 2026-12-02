@@ -36,6 +36,7 @@ use cosmic::{
 use cosmic_comp_config::AppearanceConfig;
 use cosmic_settings_config::shortcuts;
 use shortcuts::action::{Direction, FocusDirection};
+use smallvec::SmallVec;
 use smithay::{
     backend::{
         drm::DrmNode,
@@ -80,7 +81,6 @@ use smithay::{
     },
     wayland::seat::WaylandFocus,
 };
-use smallvec::SmallVec;
 use std::{
     borrow::Cow,
     fmt,

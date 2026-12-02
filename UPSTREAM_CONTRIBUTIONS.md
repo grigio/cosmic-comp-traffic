@@ -224,5 +224,5 @@ gh pr create --repo pop-os/cosmic-comp --head grigio:upstream/theme-reload-fix -
 - The fork's `patches/common/` directory contains the canonical patches
 - `scripts/check-patches.sh` validates patches apply to upstream master
 - `scripts/check-src-sync.sh` verifies in-tree `src/` matches upstream + patches
-- Version-specific overrides in `patches/<version>/` are for older tags only (1.11.0 archived)
+- Version-specific overrides in `patches/<version>/` are for older tags only (none currently)
 - Current minimum supported version: `epoch-1.12.0` (per `MIN_VERSION` in CI)

@@ -4,7 +4,7 @@
 # Derived from Arch Linux's official cosmic-comp PKGBUILD.
 #
 # The version is normally injected by the CI workflow, e.g.
-#   COSMIC_COMP_VERSION=1.11.0 makepkg -si
+#   COSMIC_COMP_VERSION=1.12.0 makepkg -si
 # and defaults to the last version this file was written against.
 #
 # Patches are applied in this order:
@@ -12,7 +12,7 @@
 #   patches/<pkgver>/*.patch    (version-specific extras, if the directory exists)
 
 pkgname=cosmic-comp-traffic
-pkgver=${COSMIC_COMP_VERSION:-1.11.0}
+pkgver=${COSMIC_COMP_VERSION:-1.12.0}
 # Single monotonic counter shared with the RPM spec and release CI. CI injects
 # the value; local builds read the same file so they are never "older" than a
 # published package.

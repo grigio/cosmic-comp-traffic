@@ -25,6 +25,23 @@ if ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null; then
   fi
 fi
 
+status=0
+
+# Packaging metadata must agree on the tracked upstream epoch.
+version=$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' nixpkgs.toml | head -n 1)
+pkgver_default=$(sed -n 's/^pkgver=${COSMIC_COMP_VERSION:-\([^}]*\)}.*/\1/p' PKGBUILD | head -n 1)
+if [[ -z $version || $version != "$pkgver_default" ]]; then
+  echo "ERROR: nixpkgs.toml version ($version) and PKGBUILD default pkgver ($pkgver_default) disagree" >&2
+  status=1
+fi
+if [[ -n $version ]] && git rev-parse --verify --quiet "refs/tags/epoch-$version^{commit}" >/dev/null; then
+  base_commit=$(git rev-parse "$base^{commit}")
+  tag_commit=$(git rev-parse "epoch-$version^{commit}")
+  if [[ $base_commit != "$tag_commit" ]]; then
+    echo "warning: src base $base is not the epoch-$version tag ($tag_commit)" >&2
+  fi
+fi
+
 work=$(mktemp -d)
 trap 'git worktree remove --force "$work" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
@@ -39,7 +56,6 @@ git worktree add --detach --quiet "$work" "$base"
   done < "$repo_dir/patches/series"
 )
 
-status=0
 if ! diff -qr "$work/src" "$repo_dir/src"; then
   echo "ERROR: src/ is out of sync with patches/series" >&2
   status=1

@@ -364,7 +364,7 @@ impl Surface {
             output: output.clone(),
             known_nodes: HashSet::new(),
             active,
-            feedback: HashMap::new(),
+            feedback: HashMap::with_capacity(2),
             primary_plane_formats: FormatSet::default(),
             overlay_plane_formats: None,
             loop_handle: evlh.clone(),
