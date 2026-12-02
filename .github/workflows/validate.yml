@@ -49,14 +49,11 @@ jobs:
       - name: Install rustfmt
         run: rustup component add rustfmt
 
-      - name: Fetch upstream master for patch validation
-        # Use a named ref: check-patches.sh fetches tags itself, which would
-        # otherwise overwrite FETCH_HEAD before the ref is checked out.
-        run: git fetch --no-tags --quiet https://github.com/pop-os/cosmic-comp.git master:refs/remotes/upstream/master
-
       - name: Validate patch series and application
-        # The common series targets upstream master (1.12.x), not old tags.
-        run: ./scripts/check-patches.sh --fmt --ref refs/remotes/upstream/master
+        # The release builds only supported upstream tags (>= MIN_VERSION), so
+        # check the series against those tags rather than the moving tip of
+        # upstream master, which can drift past the patches' rebase point.
+        run: ./scripts/check-patches.sh --fmt
 
   nix-fmt:
     name: Nix format check
