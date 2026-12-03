@@ -85,6 +85,12 @@ cargo build --release
 ./target/release/cosmic-comp
 ```
 
+The compositor works with systemd, elogind or no init at all. `libsystemd` is
+a pure-Rust crate and the only C library needed is `libudev.so.1`; logind's
+D-Bus interface can come from systemd-logind or elogind. On a fully
+systemd-free system, `cargo build --release --no-default-features` drops the
+optional `sd_notify`, journald and logind integration entirely.
+
 ## Installation
 
 ### Nix Profile
@@ -106,10 +112,12 @@ inputs.cosmic-comp-traffic.url = "github:grigio/cosmic-comp-traffic";
 }
 ```
 
-The module adds the package to `environment.systemPackages`. The Nix package
-itself ships the compositor binary; the session desktop file and systemd user
-units are provided by the Arch/RPM packages (and can be installed separately
-from `data/` when using Nix).
+The module adds the package to `environment.systemPackages`. All packaging
+paths here are init-agnostic: they ship the compositor binary and its config
+data only. The session desktop file, user units and launcher belong to the
+session package (`cosmalia-session` for systemd, its dinit variant on
+systemd-free systems); no service from this repository is needed to run the
+compositor.
 
 ### Arch Linux
 
@@ -121,7 +129,7 @@ gh release download -R grigio/cosmic-comp-traffic -p 'cosmic-comp-traffic-[0-9]*
 sudo pacman -U /tmp/cosmic-comp-traffic/*.pkg.tar.zst
 ```
 
-The package is called `cosmic-comp-traffic`, provides/conflicts/replaces `cosmic-comp`, and installs the same files to the same paths.
+The package is called `cosmic-comp-traffic`, provides/conflicts/replaces `cosmic-comp`, and installs the compositor binary and config data to the same paths.
 
 ### Fedora
 
@@ -133,7 +141,7 @@ gh release download -R grigio/cosmic-comp-traffic -p 'cosmic-comp-traffic-[0-9]*
 sudo dnf install /tmp/cosmic-comp-traffic/*.rpm
 ```
 
-The package is called `cosmic-comp-traffic`, provides/conflicts/obsoletes `cosmic-comp`, and installs the same files to the same paths.
+The package is called `cosmic-comp-traffic`, provides/conflicts/obsoletes `cosmic-comp`, and installs the compositor binary and config data to the same paths.
 
 ## Development
 

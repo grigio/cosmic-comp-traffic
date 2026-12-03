@@ -36,7 +36,8 @@ depends=(
   mesa
   pixman
   # Both Arch (via systemd-libs) and Artix (via libudev) provide this soname;
-  # it is the only library from systemd-libs that cosmic-comp actually links.
+  # it is the only systemd-libs library cosmic-comp links. The logind D-Bus
+  # interface is also provided by elogind on systemd-free systems.
   'libudev.so=1-64'
   wayland
 )
@@ -144,12 +145,15 @@ prepare() {
 build() {
   cd cosmic-comp
   RUSTFLAGS+=" -C link-arg=-fuse-ld=lld"
+  # Upstream default features are fine here: libsystemd is a pure-Rust crate
+  # and elogind provides the logind API on systemd-free systems.
   just build-release --frozen
 }
 
 package() {
   cd cosmic-comp
-  # Same file set as the RPM spec: binary, config data, session desktop file
-  # and the three systemd user units (README.md promises identical installs).
-  just rootdir="${pkgdir}" install-bare-session
+  # Same file set as the RPM spec: binary and config data only. Session units,
+  # the desktop entry and the launcher belong to the session package
+  # (cosmalia-session for systemd, its dinit variant for systemd-free systems).
+  just rootdir="${pkgdir}" install
 }

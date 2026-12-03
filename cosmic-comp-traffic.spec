@@ -52,6 +52,8 @@ BuildRequires:  pixman-devel
 BuildRequires:  mesa-libgbm-devel
 BuildRequires:  libxkbcommon-devel
 BuildRequires:  libseat-devel
+# Supplies libudev headers for the udev crate. The compositor has no init-system
+# dependency: the Rust systemd bindings are pure Rust and work with elogind too.
 BuildRequires:  systemd-devel
 BuildRequires:  pkgconfig
 BuildRequires:  just
@@ -74,6 +76,11 @@ decorations (close, minimize, maximize buttons on the left).
 
 This is a fork of the upstream cosmic-comp from pop-os/cosmic-comp with
 patches applied to provide traffic-light style window decorations.
+
+The compositor is init-agnostic: it works with systemd, elogind or no init and
+ships no systemd units. Session units, the launcher and the desktop entry are
+provided by separate session packages (cosmalia-session for systemd, the dinit
+variant for systemd-free systems).
 
 %prep
 %setup -q -n %{cosmic_source_dir}
@@ -157,23 +164,15 @@ install -Dm0755 target/rpm/cosmic-comp %{buildroot}%{_bindir}/cosmic-comp
 # files named after the key, not as <key>/<name>.ron directories.
 install -Dm0644 data/keybindings.ron %{buildroot}%{_datadir}/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
 install -Dm0644 data/tiling-exceptions.ron %{buildroot}%{_datadir}/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults
-install -Dm0644 data/cosmic.desktop %{buildroot}%{_datadir}/wayland-sessions/cosmic.desktop
-install -Dm0644 data/cosmic-session.target %{buildroot}%{_libdir}/systemd/user/cosmic-session.target
-install -Dm0644 data/cosmic-session-pre.target %{buildroot}%{_libdir}/systemd/user/cosmic-session-pre.target
-install -Dm0644 data/cosmic-comp.service %{buildroot}%{_libdir}/systemd/user/cosmic-comp.service
-install -Dm0755 data/cosmic-service %{buildroot}%{_bindir}/cosmic-service
+# No session desktop file, systemd units or launcher script are installed here:
+# those are session-layer files owned by cosmalia-session, not the compositor.
 
 %files
 %license LICENSE
 %doc README.md
 %{_bindir}/cosmic-comp
-%{_bindir}/cosmic-service
 %{_datadir}/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
 %{_datadir}/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults
-%{_datadir}/wayland-sessions/cosmic.desktop
-%{_libdir}/systemd/user/cosmic-session.target
-%{_libdir}/systemd/user/cosmic-session-pre.target
-%{_libdir}/systemd/user/cosmic-comp.service
 
 %changelog
 * %{build_date} Grigio <grigio.org> - %{version}-%{release}
