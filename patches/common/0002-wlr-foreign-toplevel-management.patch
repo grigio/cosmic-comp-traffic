@@ -2,22 +2,25 @@
 # clients (e.g. Waybar) can list and control COSMIC toplevels. Rebased onto
 # upstream 0681eaf6; touches the same Shell/State sites as 0004/0009.
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index be53df4e..ab3cd97c 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
-@@ -1641,6 +1641,12 @@ impl Common {
+@@ -1629,6 +1629,15 @@
          );
          self.popups.cleanup();
          self.toplevel_info_state.refresh(&self.workspace_state);
-+        let toplevels = self
-+            .toplevel_info_state
-+            .registered_toplevels()
-+            .cloned()
-+            .collect::<Vec<_>>();
-+        self.wlr_foreign_toplevel_state.refresh(&toplevels);
++        if self.toplevel_info_state.last_dirty() || self.wlr_foreign_toplevel_state.needs_refresh()
++        {
++            let toplevels = self
++                .toplevel_info_state
++                .registered_toplevels()
++                .cloned()
++                .collect::<Vec<_>>();
++            self.wlr_foreign_toplevel_state.refresh(&toplevels);
++        }
          self.refresh_idle_inhibit();
          if let Some(mut a11y_keyboard_monitor) = self.dbus_state.a11y_keyboard_monitor() {
              a11y_keyboard_monitor.refresh();
+
 diff --git a/src/state.rs b/src/state.rs
 index e88f00cc..15f98801 100644
 --- a/src/state.rs
@@ -96,10 +99,9 @@ index 48aa8337..614921f7 100644
 +pub mod wlr_foreign_toplevel;
  pub mod workspace;
 diff --git a/src/wayland/protocols/toplevel_info.rs b/src/wayland/protocols/toplevel_info.rs
-index 5445e90c..89ce36c7 100644
 --- a/src/wayland/protocols/toplevel_info.rs
 +++ b/src/wayland/protocols/toplevel_info.rs
-@@ -92,6 +92,12 @@ impl ToplevelStateInner {
+@@ -92,6 +92,12 @@
      pub fn in_workspace(&self, handle: &WorkspaceHandle) -> bool {
          self.workspaces.contains(handle)
      }
@@ -112,12 +114,23 @@ index 5445e90c..89ce36c7 100644
  }
  
  pub struct ToplevelHandleStateInner<W: Window> {
+@@ -447,6 +453,10 @@
+     pub fn registered_toplevels(&self) -> impl Iterator<Item = &W> {
+         self.toplevels.iter()
+     }
++
++    pub fn last_dirty(&self) -> bool {
++        self.last_dirty
++    }
+ }
+ 
+ fn send_toplevel_to_client<D, W>(
+
 diff --git a/src/wayland/protocols/wlr_foreign_toplevel.rs b/src/wayland/protocols/wlr_foreign_toplevel.rs
 new file mode 100644
-index 00000000..cd5d0005
 --- /dev/null
 +++ b/src/wayland/protocols/wlr_foreign_toplevel.rs
-@@ -0,0 +1,470 @@
+@@ -0,0 +1,491 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +
 +//! `zwlr_foreign_toplevel_manager_v1` (wlr-foreign-toplevel-management).
@@ -212,6 +225,7 @@ index 00000000..cd5d0005
 +    dh: DisplayHandle,
 +    instances: Vec<ZwlrForeignToplevelManagerV1>,
 +    global: GlobalId,
++    dirty: bool,
 +    _dispatch_data: PhantomData<(D, W)>,
 +}
 +
@@ -242,6 +256,7 @@ index 00000000..cd5d0005
 +            dh: dh.clone(),
 +            instances: Vec::new(),
 +            global,
++            dirty: false,
 +            _dispatch_data: PhantomData,
 +        }
 +    }
@@ -250,11 +265,21 @@ index 00000000..cd5d0005
 +        self.global.clone()
 +    }
 +
++    pub fn needs_refresh(&self) -> bool {
++        self.dirty
++    }
++
++    pub fn mark_dirty(&mut self) {
++        self.dirty = true;
++    }
++
 +    /// Mirrors the current toplevel state to every bound manager.
 +    ///
-+    /// Cheap when nothing changed: the per-handle cache is compared before
-+    /// sending anything, and `done` is only sent for handles that did change.
++    /// Callers skip this when neither the toplevel info nor a client request
++    /// changed, so the per-handle title/app-id strings are not rebuilt every
++    /// refresh cycle.
 +    pub fn refresh(&mut self, toplevels: &[W]) {
++        self.dirty = false;
 +        self.instances.retain(|instance| instance.is_alive());
 +
 +        for instance in &self.instances {
@@ -323,7 +348,7 @@ index 00000000..cd5d0005
 +                    }
 +                };
 +
-+                if update_handle(&handle, window, &client) && handle.is_alive() {
++                if update_handle(&handle, window, &client, version) && handle.is_alive() {
 +                    handle.done();
 +                }
 +            }
@@ -333,7 +358,12 @@ index 00000000..cd5d0005
 +
 +/// Sends the events needed to bring `handle` up to date with `window`.
 +/// Returns whether anything was sent (so the caller can send `done`).
-+fn update_handle<W>(handle: &ZwlrForeignToplevelHandleV1, window: &W, client: &Client) -> bool
++fn update_handle<W>(
++    handle: &ZwlrForeignToplevelHandleV1,
++    window: &W,
++    client: &Client,
++    version: u32,
++) -> bool
 +where
 +    W: Window + 'static,
 +{
@@ -367,7 +397,7 @@ index 00000000..cd5d0005
 +    if window.is_activated() {
 +        states.push(zwlr_foreign_toplevel_handle_v1::State::Activated as u32);
 +    }
-+    if window.is_fullscreen() {
++    if window.is_fullscreen() && version >= 2 {
 +        states.push(zwlr_foreign_toplevel_handle_v1::State::Fullscreen as u32);
 +    }
 +    if state.states.as_ref() != Some(&states) {
@@ -427,7 +457,9 @@ index 00000000..cd5d0005
 +        data_init: &mut DataInit<'_, D>,
 +    ) {
 +        let instance = data_init.init(resource, WlrManagerData::<W>::default());
-+        state.wlr_foreign_toplevel_state().instances.push(instance);
++        let wlr_state = state.wlr_foreign_toplevel_state();
++        wlr_state.instances.push(instance);
++        wlr_state.mark_dirty();
 +    }
 +
 +    fn can_view(client: Client, global_data: &WlrForeignToplevelGlobalData) -> bool {
@@ -516,6 +548,7 @@ index 00000000..cd5d0005
 +            return;
 +        };
 +
++        let version = obj.version();
 +        match request {
 +            zwlr_foreign_toplevel_handle_v1::Request::Activate { seat } => {
 +                state.activate(dh, &window, Seat::<D>::from_resource(&seat));
@@ -535,10 +568,10 @@ index 00000000..cd5d0005
 +            zwlr_foreign_toplevel_handle_v1::Request::UnsetMinimized => {
 +                state.unminimize(dh, &window);
 +            }
-+            zwlr_foreign_toplevel_handle_v1::Request::SetFullscreen { output } => {
++            zwlr_foreign_toplevel_handle_v1::Request::SetFullscreen { output } if version >= 2 => {
 +                state.fullscreen(dh, &window, output.as_ref().and_then(Output::from_resource));
 +            }
-+            zwlr_foreign_toplevel_handle_v1::Request::UnsetFullscreen => {
++            zwlr_foreign_toplevel_handle_v1::Request::UnsetFullscreen if version >= 2 => {
 +                state.unfullscreen(dh, &window);
 +            }
 +            // set_rectangle is only a hint for interactive window dragging
@@ -547,6 +580,7 @@ index 00000000..cd5d0005
 +            zwlr_foreign_toplevel_handle_v1::Request::Destroy => {}
 +            _ => {}
 +        }
++        state.wlr_foreign_toplevel_state().mark_dirty();
 +    }
 +
 +    fn destroyed(

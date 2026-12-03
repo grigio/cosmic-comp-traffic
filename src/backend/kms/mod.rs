@@ -666,7 +666,14 @@ impl State {
         if !recovered && !kms.feedback_dirty {
             return;
         }
-        kms.feedback_dirty = false;
+
+        if recovered {
+            for dev in kms.drm_devices.values_mut() {
+                for surface in dev.inner.surfaces.values_mut() {
+                    surface.feedback.clear();
+                }
+            }
+        }
 
         let primary_formats = kms
             .drm_devices
@@ -674,6 +681,7 @@ impl State {
             .find(|dev| dev.inner.render_node == primary_node)
             .map(|dev| dev.usable_formats(&dev.texture_formats));
         let Some(primary_formats) = primary_formats else {
+            kms.feedback_dirty = true;
             return;
         };
 
@@ -702,21 +710,14 @@ impl State {
             Ok(feedback) => feedback,
             Err(err) => {
                 warn!(?err, "Failed to build default dmabuf feedback");
+                kms.feedback_dirty = true;
                 return;
             }
         };
         self.common
             .dmabuf_state
             .set_default_feedback(&global, &default_feedback);
-
-        if recovered {
-            // Per-surface caches also filter the blacklist, so drop them too.
-            for dev in self.backend.kms().drm_devices.values_mut() {
-                for surface in dev.inner.surfaces.values_mut() {
-                    surface.feedback.clear();
-                }
-            }
-        }
+        kms.feedback_dirty = false;
     }
 
     fn refresh_devices(&mut self, refresh_primary: bool, added_outputs: Vec<Output>) {
@@ -893,8 +894,10 @@ impl KmsState {
     /// `table` holds the red, green and blue ramps back to back, exactly as
     /// `wlr-gamma-control` passes them.
     pub fn set_output_gamma(&self, output: &Output, table: Option<&[u16]>) -> Result<()> {
-        let mut programmed = 0;
-
+        // Validate every CRTC before programming any of them. Mirrored outputs
+        // can have different LUT sizes, and a partial apply would leave them
+        // showing different colours.
+        let mut crtcs = Vec::new();
         for device in self.drm_devices.values() {
             let fd = device.drm.device().device_fd();
             for (crtc, surface) in &device.inner.surfaces {
@@ -910,54 +913,54 @@ impl KmsState {
                 if len == 0 {
                     continue;
                 }
-
-                let identity;
-                let (red, green, blue) = match table {
-                    Some(table) if table.len() == len * 3 => {
-                        (&table[..len], &table[len..2 * len], &table[2 * len..])
-                    }
-                    Some(table) => {
-                        anyhow::bail!(
-                            "gamma table has {} entries, CRTC {crtc:?} wants {}",
-                            table.len(),
-                            len * 3,
-                        );
-                    }
-                    None => {
-                        identity = identity_gamma(len);
-                        (&identity[..], &identity[..], &identity[..])
-                    }
-                };
-
-                // The legacy ioctl turns into an atomic commit of the CRTC's
-                // GAMMA_LUT property, so it can collide with a commit already in
-                // flight from the surface thread.
-                let mut attempts = 0;
-                loop {
-                    match fd.set_gamma(*crtc, red, green, blue) {
-                        Ok(()) => break,
-                        Err(err)
-                            if err.raw_os_error()
-                                == Some(rustix::io::Errno::BUSY.raw_os_error())
-                                && attempts < 4 =>
-                        {
-                            attempts += 1;
-                            std::thread::sleep(std::time::Duration::from_millis(2));
-                        }
-                        Err(err) => {
-                            return Err(anyhow::Error::from(err)).with_context(|| {
-                                format!("failed to set the gamma table of CRTC {crtc:?}")
-                            });
-                        }
-                    }
+                if let Some(table) = table
+                    && table.len() != len * 3
+                {
+                    anyhow::bail!(
+                        "gamma table has {} entries, CRTC {crtc:?} wants {}",
+                        table.len(),
+                        len * 3,
+                    );
                 }
-
-                programmed += 1;
+                crtcs.push((fd, *crtc, len));
             }
         }
 
-        if programmed == 0 {
+        if crtcs.is_empty() {
             anyhow::bail!("no CRTC is driving {output:?}");
+        }
+
+        for (fd, crtc, len) in crtcs {
+            let identity;
+            let (red, green, blue) = match table {
+                Some(table) => (&table[..len], &table[len..2 * len], &table[2 * len..]),
+                None => {
+                    identity = identity_gamma(len);
+                    (&identity[..], &identity[..], &identity[..])
+                }
+            };
+
+            // The legacy ioctl turns into an atomic commit of the CRTC's
+            // GAMMA_LUT property, so it can collide with a commit already in
+            // flight from the surface thread.
+            let mut attempts = 0;
+            loop {
+                match fd.set_gamma(crtc, red, green, blue) {
+                    Ok(()) => break,
+                    Err(err)
+                        if err.raw_os_error() == Some(rustix::io::Errno::BUSY.raw_os_error())
+                            && attempts < 4 =>
+                    {
+                        attempts += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(2));
+                    }
+                    Err(err) => {
+                        return Err(anyhow::Error::from(err)).with_context(|| {
+                            format!("failed to set the gamma table of CRTC {crtc:?}")
+                        });
+                    }
+                }
+            }
         }
 
         Ok(())

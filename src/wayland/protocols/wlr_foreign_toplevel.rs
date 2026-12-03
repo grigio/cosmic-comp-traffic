@@ -43,8 +43,10 @@ pub const WLR_FOREIGN_TOPLEVEL_MANAGER_VERSION: u32 = 2;
 pub struct WlrManagerData<W: Window> {
     handles: Mutex<Vec<ZwlrForeignToplevelHandleV1>>,
     /// Toplevels whose handle this client destroyed. The protocol forbids
-    /// handing the same toplevel to the same client again.
-    dismissed: Mutex<Vec<W>>,
+    /// handing the same toplevel to the same client again. Weak on purpose:
+    /// like the per-handle caches, a strong `W` here would pin the window and
+    /// its GPU textures until the next refresh.
+    dismissed: Mutex<Vec<W::Weak>>,
 }
 
 impl<W: Window> Default for WlrManagerData<W> {
@@ -94,6 +96,7 @@ pub struct WlrForeignToplevelState<D, W: Window> {
     dh: DisplayHandle,
     instances: Vec<ZwlrForeignToplevelManagerV1>,
     global: GlobalId,
+    dirty: bool,
     _dispatch_data: PhantomData<(D, W)>,
 }
 
@@ -124,6 +127,7 @@ where
             dh: dh.clone(),
             instances: Vec::new(),
             global,
+            dirty: false,
             _dispatch_data: PhantomData,
         }
     }
@@ -132,11 +136,21 @@ where
         self.global.clone()
     }
 
+    pub fn needs_refresh(&self) -> bool {
+        self.dirty
+    }
+
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
     /// Mirrors the current toplevel state to every bound manager.
     ///
-    /// Cheap when nothing changed: the per-handle cache is compared before
-    /// sending anything, and `done` is only sent for handles that did change.
+    /// Callers skip this when neither the toplevel info nor a client request
+    /// changed, so the per-handle title/app-id strings are not rebuilt every
+    /// refresh cycle.
     pub fn refresh(&mut self, toplevels: &[W]) {
+        self.dirty = false;
         self.instances.retain(|instance| instance.is_alive());
 
         for instance in &self.instances {
@@ -173,10 +187,13 @@ where
             // Forget dismissed toplevels once their surface is gone; while it
             // is alive the client must not receive another handle for it.
             let mut dismissed = manager.dismissed.lock().unwrap();
-            dismissed.retain(|window| window.alive());
+            dismissed.retain(|weak| W::upgrade(weak).is_some_and(|window| window.alive()));
 
             for window in toplevels {
-                if dismissed.iter().any(|dismissed| dismissed == window) {
+                if dismissed
+                    .iter()
+                    .any(|weak| W::upgrade(weak).as_ref() == Some(window))
+                {
                     continue;
                 }
 
@@ -214,7 +231,7 @@ where
                     }
                 };
 
-                if update_handle(&handle, window, &client) && handle.is_alive() {
+                if update_handle(&handle, window, &client, version) && handle.is_alive() {
                     handle.done();
                 }
             }
@@ -224,7 +241,12 @@ where
 
 /// Sends the events needed to bring `handle` up to date with `window`.
 /// Returns whether anything was sent (so the caller can send `done`).
-fn update_handle<W>(handle: &ZwlrForeignToplevelHandleV1, window: &W, client: &Client) -> bool
+fn update_handle<W>(
+    handle: &ZwlrForeignToplevelHandleV1,
+    window: &W,
+    client: &Client,
+    version: u32,
+) -> bool
 where
     W: Window + 'static,
 {
@@ -258,7 +280,7 @@ where
     if window.is_activated() {
         states.push(zwlr_foreign_toplevel_handle_v1::State::Activated as u32);
     }
-    if window.is_fullscreen() {
+    if window.is_fullscreen() && version >= 2 {
         states.push(zwlr_foreign_toplevel_handle_v1::State::Fullscreen as u32);
     }
     if state.states.as_ref() != Some(&states) {
@@ -318,7 +340,9 @@ where
         data_init: &mut DataInit<'_, D>,
     ) {
         let instance = data_init.init(resource, WlrManagerData::<W>::default());
-        state.wlr_foreign_toplevel_state().instances.push(instance);
+        let wlr_state = state.wlr_foreign_toplevel_state();
+        wlr_state.instances.push(instance);
+        wlr_state.mark_dirty();
     }
 
     fn can_view(client: Client, global_data: &WlrForeignToplevelGlobalData) -> bool {
@@ -407,6 +431,7 @@ where
             return;
         };
 
+        let version = obj.version();
         match request {
             zwlr_foreign_toplevel_handle_v1::Request::Activate { seat } => {
                 state.activate(dh, &window, Seat::<D>::from_resource(&seat));
@@ -426,10 +451,10 @@ where
             zwlr_foreign_toplevel_handle_v1::Request::UnsetMinimized => {
                 state.unminimize(dh, &window);
             }
-            zwlr_foreign_toplevel_handle_v1::Request::SetFullscreen { output } => {
+            zwlr_foreign_toplevel_handle_v1::Request::SetFullscreen { output } if version >= 2 => {
                 state.fullscreen(dh, &window, output.as_ref().and_then(Output::from_resource));
             }
-            zwlr_foreign_toplevel_handle_v1::Request::UnsetFullscreen => {
+            zwlr_foreign_toplevel_handle_v1::Request::UnsetFullscreen if version >= 2 => {
                 state.unfullscreen(dh, &window);
             }
             // set_rectangle is only a hint for interactive window dragging
@@ -438,6 +463,7 @@ where
             zwlr_foreign_toplevel_handle_v1::Request::Destroy => {}
             _ => {}
         }
+        state.wlr_foreign_toplevel_state().mark_dirty();
     }
 
     fn destroyed(
@@ -457,8 +483,12 @@ where
             let mut handles = manager.handles.lock().unwrap();
             if let Some(index) = handles.iter().position(|handle| handle == resource) {
                 handles.remove(index);
-                if !closed && let Some(window) = window.as_ref().and_then(W::upgrade) {
-                    manager.dismissed.lock().unwrap().push(window);
+                // Keep only live windows: a dead weak ref would be pruned on
+                // the next refresh anyway, but there is no point recording it.
+                if !closed
+                    && let Some(weak) = window.as_ref().filter(|weak| W::upgrade(weak).is_some())
+                {
+                    manager.dismissed.lock().unwrap().push(weak.clone());
                 }
             }
         }

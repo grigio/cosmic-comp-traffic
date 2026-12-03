@@ -1,43 +1,6 @@
-# Fork-only performance tweaks that live in src/ as well as the patch stack.
-# SmallVec for window stacks and pre-sized HashMaps for the tiny dmabuf-failure
-# and per-surface feedback maps. Keep in sync with scripts/check-src-sync.sh.
+# Fork-only performance tweak: SmallVec for window stacks, keeping the common
+# 1-5 window case on the stack. Keep in sync with scripts/check-src-sync.sh.
 
-diff --git a/src/backend/kms/device.rs b/src/backend/kms/device.rs
-index 2c3c0c61..20752d39 100644
---- a/src/backend/kms/device.rs
-+++ b/src/backend/kms/device.rs
-@@ -907,8 +907,8 @@ impl Device {
- 
-             texture_formats,
-             failed_texture_formats: FormatSet::default(),
--            pending_format_failures: HashMap::new(),
--            failed_since: HashMap::new(),
-+            pending_format_failures: HashMap::with_capacity(8),
-+            failed_since: HashMap::with_capacity(8),
-             event_token: Some(token),
-         })
-     }
-diff --git a/src/backend/kms/surface/mod.rs b/src/backend/kms/surface/mod.rs
-index a60159e4..1d02dc95 100644
---- a/src/backend/kms/surface/mod.rs
-+++ b/src/backend/kms/surface/mod.rs
-@@ -116,6 +116,7 @@ pub struct Surface {
-     known_nodes: HashSet<DrmNode>,
- 
-     active: Arc<AtomicBool>,
-+    // Pre-sized: typically 1-2 render nodes per surface
-     pub feedback: HashMap<DrmNode, SurfaceDmabufFeedback>,
-     pub(super) primary_plane_formats: FormatSet,
-     overlay_plane_formats: Option<FormatSet>,
-@@ -363,7 +364,7 @@ impl Surface {
-             output: output.clone(),
-             known_nodes: HashSet::new(),
-             active,
--            feedback: HashMap::new(),
-+            feedback: HashMap::with_capacity(2),
-             primary_plane_formats: FormatSet::default(),
-             overlay_plane_formats: None,
-             loop_handle: evlh.clone(),
 diff --git a/src/shell/element/stack.rs b/src/shell/element/stack.rs
 index 25bf9703..6546ba51 100644
 --- a/src/shell/element/stack.rs

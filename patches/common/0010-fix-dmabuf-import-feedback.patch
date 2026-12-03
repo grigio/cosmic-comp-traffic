@@ -188,7 +188,7 @@ index 1cf02230..b0d8cdc4 100644
              let feedback = DmabufFeedbackBuilder::new(node.dev_id(), primary_formats.clone())
                  .build()
                  .unwrap();
-@@ -642,47 +646,77 @@ impl State {
+@@ -642,47 +646,78 @@ impl State {
          Ok(())
      }
  
@@ -238,7 +238,14 @@ index 1cf02230..b0d8cdc4 100644
 +        if !recovered && !kms.feedback_dirty {
 +            return;
 +        }
-+        kms.feedback_dirty = false;
++
++        if recovered {
++            for dev in kms.drm_devices.values_mut() {
++                for surface in dev.inner.surfaces.values_mut() {
++                    surface.feedback.clear();
++                }
++            }
++        }
 +
 +        let primary_formats = kms
 +            .drm_devices
@@ -246,6 +253,7 @@ index 1cf02230..b0d8cdc4 100644
 +            .find(|dev| dev.inner.render_node == primary_node)
 +            .map(|dev| dev.usable_formats(&dev.texture_formats));
 +        let Some(primary_formats) = primary_formats else {
++            kms.feedback_dirty = true;
 +            return;
 +        };
 +
@@ -284,21 +292,14 @@ index 1cf02230..b0d8cdc4 100644
 +            Ok(feedback) => feedback,
 +            Err(err) => {
 +                warn!(?err, "Failed to build default dmabuf feedback");
++                kms.feedback_dirty = true;
 +                return;
 +            }
 +        };
 +        self.common
 +            .dmabuf_state
 +            .set_default_feedback(&global, &default_feedback);
-+
-+        if recovered {
-+            // Per-surface caches also filter the blacklist, so drop them too.
-+            for dev in self.backend.kms().drm_devices.values_mut() {
-+                for surface in dev.inner.surfaces.values_mut() {
-+                    surface.feedback.clear();
-+                }
-+            }
-+        }
++        kms.feedback_dirty = false;
      }
  
      fn refresh_devices(&mut self, refresh_primary: bool, added_outputs: Vec<Output>) {

@@ -5,7 +5,7 @@ diff --git a/src/backend/kms/mod.rs b/src/backend/kms/mod.rs
 index df06dd67..1cf02230 100644
 --- a/src/backend/kms/mod.rs
 +++ b/src/backend/kms/mod.rs
-@@ -801,6 +801,106 @@ impl KmsState {
+@@ -801,6 +801,108 @@ impl KmsState {
              .copied()
      }
  
@@ -39,8 +39,10 @@ index df06dd67..1cf02230 100644
 +    /// `table` holds the red, green and blue ramps back to back, exactly as
 +    /// `wlr-gamma-control` passes them.
 +    pub fn set_output_gamma(&self, output: &Output, table: Option<&[u16]>) -> Result<()> {
-+        let mut programmed = 0;
-+
++        // Validate every CRTC before programming any of them. Mirrored outputs
++        // can have different LUT sizes, and a partial apply would leave them
++        // showing different colours.
++        let mut crtcs = Vec::new();
 +        for device in self.drm_devices.values() {
 +            let fd = device.drm.device().device_fd();
 +            for (crtc, surface) in &device.inner.surfaces {
@@ -56,54 +58,54 @@ index df06dd67..1cf02230 100644
 +                if len == 0 {
 +                    continue;
 +                }
-+
-+                let identity;
-+                let (red, green, blue) = match table {
-+                    Some(table) if table.len() == len * 3 => {
-+                        (&table[..len], &table[len..2 * len], &table[2 * len..])
-+                    }
-+                    Some(table) => {
-+                        anyhow::bail!(
-+                            "gamma table has {} entries, CRTC {crtc:?} wants {}",
-+                            table.len(),
-+                            len * 3,
-+                        );
-+                    }
-+                    None => {
-+                        identity = identity_gamma(len);
-+                        (&identity[..], &identity[..], &identity[..])
-+                    }
-+                };
-+
-+                // The legacy ioctl turns into an atomic commit of the CRTC's
-+                // GAMMA_LUT property, so it can collide with a commit already in
-+                // flight from the surface thread.
-+                let mut attempts = 0;
-+                loop {
-+                    match fd.set_gamma(*crtc, red, green, blue) {
-+                        Ok(()) => break,
-+                        Err(err)
-+                            if err.raw_os_error()
-+                                == Some(rustix::io::Errno::BUSY.raw_os_error())
-+                                && attempts < 4 =>
-+                        {
-+                            attempts += 1;
-+                            std::thread::sleep(std::time::Duration::from_millis(2));
-+                        }
-+                        Err(err) => {
-+                            return Err(anyhow::Error::from(err)).with_context(|| {
-+                                format!("failed to set the gamma table of CRTC {crtc:?}")
-+                            });
-+                        }
-+                    }
++                if let Some(table) = table
++                    && table.len() != len * 3
++                {
++                    anyhow::bail!(
++                        "gamma table has {} entries, CRTC {crtc:?} wants {}",
++                        table.len(),
++                        len * 3,
++                    );
 +                }
-+
-+                programmed += 1;
++                crtcs.push((fd, *crtc, len));
 +            }
 +        }
 +
-+        if programmed == 0 {
++        if crtcs.is_empty() {
 +            anyhow::bail!("no CRTC is driving {output:?}");
++        }
++
++        for (fd, crtc, len) in crtcs {
++            let identity;
++            let (red, green, blue) = match table {
++                Some(table) => (&table[..len], &table[len..2 * len], &table[2 * len..]),
++                None => {
++                    identity = identity_gamma(len);
++                    (&identity[..], &identity[..], &identity[..])
++                }
++            };
++
++            // The legacy ioctl turns into an atomic commit of the CRTC's
++            // GAMMA_LUT property, so it can collide with a commit already in
++            // flight from the surface thread.
++            let mut attempts = 0;
++            loop {
++                match fd.set_gamma(crtc, red, green, blue) {
++                    Ok(()) => break,
++                    Err(err)
++                        if err.raw_os_error() == Some(rustix::io::Errno::BUSY.raw_os_error())
++                            && attempts < 4 =>
++                    {
++                        attempts += 1;
++                        std::thread::sleep(std::time::Duration::from_millis(2));
++                    }
++                    Err(err) => {
++                        return Err(anyhow::Error::from(err)).with_context(|| {
++                            format!("failed to set the gamma table of CRTC {crtc:?}")
++                        });
++                    }
++                }
++            }
 +        }
 +
 +        Ok(())
@@ -125,17 +127,17 @@ index df06dd67..1cf02230 100644
 +        .collect()
 +}
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 4b6b519f..232b8633 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
-@@ -1636,6 +1636,7 @@ impl Common {
-             .cloned()
-             .collect::<Vec<_>>();
-         self.wlr_foreign_toplevel_state.refresh(&toplevels);
+@@ -1638,6 +1638,7 @@
+                 .cloned()
+                 .collect::<Vec<_>>();
+             self.wlr_foreign_toplevel_state.refresh(&toplevels);
+         }
 +        self.gamma_control_state.cleanup();
          self.refresh_idle_inhibit();
          if let Some(mut a11y_keyboard_monitor) = self.dbus_state.a11y_keyboard_monitor() {
-             a11y_keyboard_monitor.refresh();
+
 diff --git a/src/state.rs b/src/state.rs
 index 15f98801..69a015c0 100644
 --- a/src/state.rs

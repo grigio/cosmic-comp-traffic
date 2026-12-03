@@ -31,16 +31,10 @@ pub fn watch_theme(handle: LoopHandle<'_, State>) -> Result<(), cosmic_config::E
 
     if let Err(e) = handle.insert_source(ping_rx, move |_, _, state| {
         let new_theme = cosmic::theme::system_preference();
+        let theme = state.common.theme.clone();
 
-        // Upstream only reloads when the dark/light preference flips, so accent
-        // colors, the `frosted*` flags and the window hint stayed stale until the
-        // compositor was restarted. Reload on in-place edits of the cosmic theme
-        // as well. Compare against the *live* theme (`state.common.theme`) and
-        // skip the case where the type already changed, which upstream's check
-        // below handles, so we never do the same reload twice.
-        if state.common.theme.cosmic() != new_theme.cosmic()
-            && state.common.theme.theme_type == new_theme.theme_type
-        {
+        let icon_theme_changed = theme.cosmic().icon_theme != new_theme.cosmic().icon_theme;
+        if theme.theme_type == new_theme.theme_type && theme.cosmic() != new_theme.cosmic() {
             state.common.theme = new_theme.clone();
             let theme = state.common.theme.clone();
             let mut workspace_guard = state.common.workspace_state.update();
@@ -50,9 +44,6 @@ pub fn watch_theme(handle: LoopHandle<'_, State>) -> Result<(), cosmic_config::E
                 &mut workspace_guard,
             );
         }
-
-        let icon_theme_changed =
-            state.common.theme.cosmic().icon_theme != new_theme.cosmic().icon_theme;
 
         if theme.theme_type != new_theme.theme_type {
             state.common.theme = new_theme;

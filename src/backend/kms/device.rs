@@ -907,8 +907,8 @@ impl Device {
 
             texture_formats,
             failed_texture_formats: FormatSet::default(),
-            pending_format_failures: HashMap::with_capacity(8),
-            failed_since: HashMap::with_capacity(8),
+            pending_format_failures: HashMap::new(),
+            failed_since: HashMap::new(),
             event_token: Some(token),
         })
     }

@@ -116,7 +116,6 @@ pub struct Surface {
     known_nodes: HashSet<DrmNode>,
 
     active: Arc<AtomicBool>,
-    // Pre-sized: typically 1-2 render nodes per surface
     pub feedback: HashMap<DrmNode, SurfaceDmabufFeedback>,
     pub(super) primary_plane_formats: FormatSet,
     overlay_plane_formats: Option<FormatSet>,
@@ -364,7 +363,7 @@ impl Surface {
             output: output.clone(),
             known_nodes: HashSet::new(),
             active,
-            feedback: HashMap::with_capacity(2),
+            feedback: HashMap::new(),
             primary_plane_formats: FormatSet::default(),
             overlay_plane_formats: None,
             loop_handle: evlh.clone(),

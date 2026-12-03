@@ -473,6 +473,10 @@ where
     pub fn registered_toplevels(&self) -> impl Iterator<Item = &W> {
         self.toplevels.iter()
     }
+
+    pub fn last_dirty(&self) -> bool {
+        self.last_dirty
+    }
 }
 
 fn send_toplevel_to_client<D, W>(

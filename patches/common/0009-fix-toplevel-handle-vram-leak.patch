@@ -226,10 +226,22 @@ index 2f1e630a..dd4641bf 100644
                      state.workspace_state().get_ext_workspace_handle(&workspace)
                      && let Some(output) = Output::from_resource(&output)
 diff --git a/src/wayland/protocols/wlr_foreign_toplevel.rs b/src/wayland/protocols/wlr_foreign_toplevel.rs
-index cd5d0005..f342b522 100644
 --- a/src/wayland/protocols/wlr_foreign_toplevel.rs
 +++ b/src/wayland/protocols/wlr_foreign_toplevel.rs
-@@ -57,7 +57,9 @@ impl<W: Window> Default for WlrManagerData<W> {
+@@ -43,8 +43,10 @@
+ pub struct WlrManagerData<W: Window> {
+     handles: Mutex<Vec<ZwlrForeignToplevelHandleV1>>,
+     /// Toplevels whose handle this client destroyed. The protocol forbids
+-    /// handing the same toplevel to the same client again.
+-    dismissed: Mutex<Vec<W>>,
++    /// handing the same toplevel to the same client again. Weak on purpose:
++    /// like the per-handle caches, a strong `W` here would pin the window and
++    /// its GPU textures until the next refresh.
++    dismissed: Mutex<Vec<W::Weak>>,
+ }
+ 
+ impl<W: Window> Default for WlrManagerData<W> {
+@@ -57,7 +59,9 @@
  }
  
  pub struct WlrHandleStateInner<W: Window> {
@@ -240,7 +252,7 @@ index cd5d0005..f342b522 100644
      title: String,
      app_id: String,
      /// Raw `zwlr_foreign_toplevel_handle_v1::State` values last sent.
-@@ -71,7 +73,7 @@ pub struct WlrHandleStateInner<W: Window> {
+@@ -71,7 +75,7 @@
  impl<W: Window> WlrHandleStateInner<W> {
      fn new(window: W) -> WlrHandleState<W> {
          Mutex::new(WlrHandleStateInner {
@@ -249,7 +261,7 @@ index cd5d0005..f342b522 100644
              title: String::new(),
              app_id: String::new(),
              states: None,
-@@ -153,8 +155,10 @@ where
+@@ -165,8 +169,10 @@
              // being in `toplevels` matters as much as being alive.
              handles.retain(|handle| {
                  let alive = handle.data::<WlrHandleState<W>>().is_some_and(|state| {
@@ -262,7 +274,23 @@ index cd5d0005..f342b522 100644
                      })
                  });
                  if !alive && handle.is_alive() {
-@@ -180,7 +184,14 @@ where
+@@ -181,10 +187,13 @@
+             // Forget dismissed toplevels once their surface is gone; while it
+             // is alive the client must not receive another handle for it.
+             let mut dismissed = manager.dismissed.lock().unwrap();
+-            dismissed.retain(|window| window.alive());
++            dismissed.retain(|weak| W::upgrade(weak).is_some_and(|window| window.alive()));
+ 
+             for window in toplevels {
+-                if dismissed.iter().any(|dismissed| dismissed == window) {
++                if dismissed
++                    .iter()
++                    .any(|weak| W::upgrade(weak).as_ref() == Some(window))
++                {
+                     continue;
+                 }
+ 
+@@ -192,7 +201,14 @@
                      .iter()
                      .find(|handle| {
                          handle.data::<WlrHandleState<W>>().is_some_and(|state| {
@@ -278,7 +306,7 @@ index cd5d0005..f342b522 100644
                          })
                      })
                      .cloned();
-@@ -369,7 +380,7 @@ where
+@@ -388,7 +404,7 @@
  fn window_from_handle<W: Window + 'static>(handle: &ZwlrForeignToplevelHandleV1) -> Option<W> {
      handle
          .data::<WlrHandleState<W>>()
@@ -287,14 +315,18 @@ index cd5d0005..f342b522 100644
  }
  
  impl<D, W> Dispatch<ZwlrForeignToplevelHandleV1, WlrHandleState<W>, D>
-@@ -446,8 +457,8 @@ where
+@@ -467,8 +483,12 @@
              let mut handles = manager.handles.lock().unwrap();
              if let Some(index) = handles.iter().position(|handle| handle == resource) {
                  handles.remove(index);
 -                if !closed && let Some(window) = &window {
 -                    manager.dismissed.lock().unwrap().push(window.clone());
-+                if !closed && let Some(window) = window.as_ref().and_then(W::upgrade) {
-+                    manager.dismissed.lock().unwrap().push(window);
++                // Keep only live windows: a dead weak ref would be pruned on
++                // the next refresh anyway, but there is no point recording it.
++                if !closed
++                    && let Some(weak) = window.as_ref().filter(|weak| W::upgrade(weak).is_some())
++                {
++                    manager.dismissed.lock().unwrap().push(weak.clone());
                  }
              }
          }

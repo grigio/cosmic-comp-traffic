@@ -58,7 +58,7 @@ pub(crate) fn cleanup_window_cycles(shell: &crate::shell::Shell) {
         let Some(cycle) = seat.user_data().get::<WindowCycle>() else {
             continue;
         };
-        let mut cycle = cycle.0.lock().unwrap();
+        let mut cycle = cycle.0.lock().unwrap_or_else(|err| err.into_inner());
         if cycle
             .as_ref()
             .is_some_and(|state| state.last.elapsed() >= WINDOW_CYCLE_TIMEOUT)
@@ -1147,7 +1147,7 @@ impl State {
             // Lock order is shell -> cycle everywhere, so the periodic cleanup
             // (which runs with the shell lock held) cannot deadlock with this.
             let mut shell = self.common.shell.write();
-            let mut cycle = cycle.0.lock().unwrap();
+            let mut cycle = cycle.0.lock().unwrap_or_else(|err| err.into_inner());
             let Some(workspace) = shell.active_space_mut(&output) else {
                 return;
             };

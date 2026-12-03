@@ -5,9 +5,9 @@ use crate::{
     },
     hooks::{Decorations, HOOKS},
     shell::{
-        ModalBehavior,
+        ModalBehavior, Shell,
         element::{CosmicMappedKey, CosmicMappedKeyInner},
-        focus::target::PointerFocusTarget,
+        focus::target::{KeyboardFocusTarget, PointerFocusTarget},
         grabs::{GrabType, ReleaseMode, ResizeEdge},
     },
     state::State,
@@ -710,6 +710,7 @@ impl CosmicWindow {
 #[derive(Debug, Clone, Copy)]
 pub enum Message {
     DragStart,
+    Focus,
     Minimize,
     Maximize,
     Close,
@@ -758,6 +759,26 @@ impl Program for CosmicWindowInternal {
                                     .set_grab(state, grab, InputTime::now(), serial, focus),
                             }
                         }
+                    });
+                }
+            }
+            Message::Focus => {
+                if let Some((seat, serial)) = last_seat.cloned()
+                    && let Some(surface) = self.window.wl_surface().map(Cow::into_owned)
+                {
+                    loop_handle.insert_idle(move |state| {
+                        let shell = state.common.shell.read();
+                        let Some(mapped) = shell.element_for_surface(&surface).cloned() else {
+                            return;
+                        };
+                        std::mem::drop(shell);
+                        Shell::set_focus(
+                            state,
+                            Some(&KeyboardFocusTarget::from(mapped)),
+                            &seat,
+                            Some(serial),
+                            false,
+                        );
                     });
                 }
             }
@@ -1036,12 +1057,22 @@ fn traffic_light(
 
     // Keep the drawn circle at LIGHT_SIZE but give it a friendlier hit target.
     let light = widget::container(light).padding(LIGHT_HIT_PADDING);
-    let mut light = widget::mouse_area(light);
-    if let Some(message) = on_press {
-        light = light.on_press(message);
-    }
-
-    light.into()
+    let label = match glyph {
+        LightGlyph::Minimize => "Minimize window",
+        LightGlyph::Maximize => "Maximize window",
+        LightGlyph::Close => "Close window",
+    };
+    // On an inactive window the first click only focuses it, like macOS.
+    let message = if focused {
+        on_press
+    } else {
+        Some(Message::Focus)
+    };
+    let button = widget::button::custom(light)
+        .class(theme::Button::Transparent)
+        .padding(0)
+        .on_press_maybe(message);
+    widget::tooltip::tooltip(button, label, widget::tooltip::Position::Bottom).into()
 }
 
 impl Decorations<CosmicWindowInternal, Message> for DefaultDecorations {
