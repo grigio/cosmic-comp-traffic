@@ -1057,22 +1057,17 @@ fn traffic_light(
 
     // Keep the drawn circle at LIGHT_SIZE but give it a friendlier hit target.
     let light = widget::container(light).padding(LIGHT_HIT_PADDING);
-    let label = match glyph {
-        LightGlyph::Minimize => "Minimize window",
-        LightGlyph::Maximize => "Maximize window",
-        LightGlyph::Close => "Close window",
-    };
     // On an inactive window the first click only focuses it, like macOS.
     let message = if focused {
         on_press
     } else {
         Some(Message::Focus)
     };
-    let button = widget::button::custom(light)
+    widget::button::custom(light)
         .class(theme::Button::Transparent)
         .padding(0)
-        .on_press_maybe(message);
-    widget::tooltip::tooltip(button, label, widget::tooltip::Position::Bottom).into()
+        .on_press_maybe(message)
+        .into()
 }
 
 impl Decorations<CosmicWindowInternal, Message> for DefaultDecorations {
