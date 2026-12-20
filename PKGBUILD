@@ -77,8 +77,6 @@ prepare() {
     git checkout --quiet --detach "epoch-${pkgver}"
   fi
 
-  cargo fetch --locked
-
   local applied=0
   local series="$startdir/patches/series"
   local -A ordered=()
@@ -137,6 +135,10 @@ prepare() {
     return 1
   fi
   msg2 "Applied $applied patch(es)"
+
+  # Fetch after applying the series: patches can add or switch git
+  # dependencies in Cargo.toml/Cargo.lock (e.g. the libdisplay-info fork).
+  cargo fetch --locked
 
   # fat LTO costs a lot of build time for no measurable gain here.
   sed 's/lto = "fat"/lto = "thin"/' -i Cargo.toml
