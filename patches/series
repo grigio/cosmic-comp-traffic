@@ -26,6 +26,7 @@
 0011-reduce-allocations.patch
 0012-cargo-metadata.patch
 0014-just-recipes.patch
+0015-gtk4-traffic-lights.patch
 
 # NOTE: do not re-add a patch that changes the justfile install destinations.
 # cosmic-config reads keys "defaults" and "tiling_exception_defaults" as flat

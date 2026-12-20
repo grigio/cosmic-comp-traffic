@@ -701,6 +701,7 @@ dependencies = [
  "libdisplay-info",
  "libsystemd",
  "log-panics",
+ "notify",
  "ordered-float",
  "parking_lot",
  "png 0.18.1",

@@ -41,6 +41,7 @@ pub mod config;
 pub mod dbus;
 #[cfg(feature = "debug")]
 pub mod debug;
+mod gtk_traffic_lights;
 pub mod hooks;
 pub mod input;
 pub mod libei;
@@ -194,6 +195,7 @@ pub fn run(hooks: crate::hooks::Hooks) -> Result<(), Box<dyn Error>> {
     if let Err(err) = theme::watch_theme(event_loop.handle()) {
         warn!(?err, "Failed to watch theme");
     }
+    gtk_traffic_lights::install_and_watch();
 
     // run the event loop
     event_loop.run(None, &mut state, |state| {

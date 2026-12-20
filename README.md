@@ -196,28 +196,30 @@ runs `scripts/check-patches.sh --ref` against that ref.
 ## GTK3 / GTK4 / libadwaita window controls
 
 The traffic lights above are drawn by the compositor for server-side decorated
-windows. GTK3, GTK4 and libadwaita apps draw their own window controls, so they
-need a separate user-CSS override to match. Only the close, minimize and
-maximize controls are restyled:
+windows. GTK3, GTK4 and libadwaita apps draw their own window controls, so the
+compositor also installs a matching user-CSS override for them. Only the close,
+minimize and maximize controls are restyled. There is no script to run: the
+stylesheet and its three hover glyphs are embedded in the binary
+(`src/gtk_traffic_lights.rs`) and written to
+`~/.config/gtk-4.0/cosmic/traffic-lights/traffic-lights.css` and
+`~/.local/share/icons/hicolor/scalable/actions/` at startup. The installer also
+links `~/.config/gtk-3.0/cosmic` to the same cosmic CSS directory and points
+`~/.config/gtk-4.0/gtk.css` and `~/.config/gtk-3.0/gtk.css` at the generated
+`cosmic/dark.css` or `cosmic/light.css` plus the traffic-light rules.
 
-```bash
-./scripts/install-gtk4-traffic-lights.sh
-```
-
-The installer copies `assets/gtk4/traffic-lights/` into
-`~/.config/gtk-4.0/cosmic/`, installs the three hover glyphs as symbolic icons
-in `~/.local/share/icons/hicolor/`, and adds an `@import` to COSMIC's generated
-`dark.css` and `light.css`. It also links `~/.config/gtk-3.0/cosmic` to the same
-generated CSS so GTK3 apps pick up the override. Restart any open GTK apps
-afterwards.
+COSMIC's settings daemon rewrites those generated files and replaces `gtk.css`
+with a symlink whenever a theme is applied. The compositor watches `gtk.css` and
+re-applies the override after a short debounce, so no manual re-run is needed
+after a theme change. If `apply_theme_global` is off, only the window-control
+rules are imported and GTK's colours are left alone. A `gtk.css` that is neither
+COSMIC's symlink nor managed by cosmic-comp is left untouched with a warning.
 
 Chromium-based browsers such as Brave draw their own window buttons with
 Chromium Views rather than GTK widgets, so GTK CSS cannot restyle them.
 
-COSMIC rewrites those generated files when a theme is applied, so re-run the
-installer if the override disappears after a theme change. The CSS values
-(colours, 12px circles, 20px centres, glyphs, inactive grey) mirror the
-compositor patch in `patches/common/0001-macos-traffic-light-decorations.patch`.
+The CSS values (colours, 12px circles, 20px centres, glyphs, inactive grey)
+mirror the compositor patch in
+`patches/common/0001-macos-traffic-light-decorations.patch`.
 
 ## Configuration
 

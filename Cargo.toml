@@ -47,6 +47,7 @@ keyframe = "1.1.1"
 libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false }
 libsystemd = { version = "0.7", optional = true }
 log-panics = { version = "2", features = ["with-backtrace"] }
+notify = "8.2"
 ordered-float = "5.1"
 png = "0.18"
 regex = "1"
