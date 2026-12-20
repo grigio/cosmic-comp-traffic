@@ -183,7 +183,6 @@ The CI runs:
 - **clippy-check** - `cargo clippy --all-features -- -D warnings`
 - **check-features** - `cargo check` with various feature combinations
 - **test** - `cargo test --all-features` (with libseat built from source)
-- **nix-build** - `nix build .#default` (uses the hash in `cargoVendorHash.nix`)
 
 The release workflow computes the effective patch list once and rewrites the
 RPM spec's `PatchN:` declarations and `git apply` lines, and the release notes
