@@ -2,195 +2,164 @@
 
 ![cosmic-comp-traffic improved cosmic-comp](./cosmic-comp-traffic.png)
 
-A fork of [pop-os/cosmic-comp](https://github.com/pop-os/cosmic-comp) with macOS-style traffic-light window decorations and additional patches.
+A fork of [pop-os/cosmic-comp](https://github.com/pop-os/cosmic-comp) that adds
+macOS-style traffic-light window decorations (close, minimize and maximize on
+the left) plus a set of general fixes and quality-of-life patches.
 
-This is the COSMIC compositor with traffic-light close/minimize/maximize buttons on window decorations, plus several quality-of-life patches.
+It is a drop-in replacement for `cosmic-comp`: packages install the same binary
+to the same paths and declare `provides`/`conflicts`/`replaces` (or
+`obsoletes` on RPM), so installing it removes the stock package.
 
-## Patches Applied
+## Features
 
-- **macOS traffic-light decorations** - Close/minimize/maximize buttons on window titlebars
-- **wlr-foreign-toplevel-management** - Better window management integration
-- **Three-finger workspace swipe** - Touchpad gesture for workspace switching
-- **Alt-tab window cycling** - Improved window cycling behavior
-- **wlr-gamma-control** - Gamma control protocol support
-- **Live theme reload** - Theme changes apply without restart
-- **Frame callback fixes** - Missing workspace set handling
-- **Output removal fixes** - Avoid unwrap panics on output removal
-- **Toplevel handle lifetime fixes** - Weak references avoid pinning closed windows and their GPU textures
-- **DMABUF import feedback fixes** - Stop advertising formats the compositor cannot import
-- **Allocation reductions** - SmallVec window stacks, pre-sized DMA-BUF maps
+The common patch series in `patches/` provides:
 
-`patches/series` defines the common patch order. Every build uses the *effective*
-list derived from it: series entries with a same-named `patches/<version>/`
-override substituted, plus any version-only extras. No version-specific
-overrides are currently needed. Arch, RPM and the published release notes are
-all generated from that same list, so no patch is silently omitted.
+- **macOS traffic-light decorations** — close, minimize and maximize buttons
+  on server-side window titlebars
+- **GTK3/GTK4/libadwaita traffic-light override** — matching window controls
+  for client-side decorated GTK apps, kept in sync automatically
+- **wlr-foreign-toplevel-management** — lets panels and taskbars such as
+  Waybar list and control COSMIC windows
+- **Three-finger workspace swipe** — touchpad gesture for switching workspaces
+- **Alt+Tab window cycling** — cycles windows within the active workspace
+- **wlr-gamma-control** — per-output gamma ramps (e.g. for night-light tools)
+- **Live theme reload** — theme edits apply without restarting the compositor
+- **Crash fixes** — guard against missing workspace sets when sending frames
+  and avoid unwraps when an output is removed
+- **Toplevel handle leak fix** — weak references stop closed windows from
+  pinning GPU textures
+- **DMABUF import feedback fix** — stop advertising formats the compositor
+  cannot import and rebuild feedback correctly
+- **libdisplay-info 0.4 support** — builds against both 0.3 and 0.4
+- **Allocation reductions** — `SmallVec` window stacks and pre-sized DMA-BUF
+  maps
+- **Build/dev metadata** — pinned Cargo dependencies, a `[profile.rpm]`
+  section and `just fmt`/`just check`/`just test` recipes matching CI
 
-Support for `epoch-1.11.0` and older was dropped: packages are built for
-`epoch-1.12.0` and newer tags, plus pre-releases built from upstream master.
+`patches/series` defines the order. Every package uses the *effective* patch
+list derived from it: entries with a same-named override in
+`patches/<version>/` replace the common patch, and any version-only extras are
+appended. No version-specific overrides are currently needed. Arch, Fedora and
+the published release notes are all generated from that same list, so no patch
+is silently omitted.
 
-The Nix flake and plain `cargo build` use the in-tree `src/` snapshot, which is
-kept in sync with the common series by `scripts/check-src-sync.sh` (also run in
-CI). To check that the patches apply to every supported tag, run
-`./scripts/check-patches.sh` (add `--offline` to skip fetching upstream tags,
-`--ref <rev>` to test an arbitrary ref, `--fmt` for formatting and
-`--include-rc` for fork rc tags).
-
-## Prerequisites
-
-- Rust toolchain (managed via rust-toolchain.toml)
-- System dependencies (see flake.nix or CI for full list)
-
-## Building
-
-### Nix Flake (Recommended)
-
-This repository is a Nix flake. You can build and run it directly:
-
-```bash
-# Build from GitHub
-nix build github:grigio/cosmic-comp-traffic
-
-# Run the compositor
-./result/bin/cosmic-comp
-```
-
-Or from a local clone:
-
-```bash
-git clone https://github.com/grigio/cosmic-comp-traffic.git
-cd cosmic-comp-traffic
-nix build .#default
-./result/bin/cosmic-comp
-```
-
-### Nix DevShell (Development)
-
-```bash
-# Enter a shell with all Rust + system dependencies
-nix develop
-
-# Inside the shell:
-cargo test          # Run tests
-cargo build --release  # Build release
-./target/release/cosmic-comp  # Run
-```
-
-### Cargo (Without Nix)
-
-```bash
-# Install system dependencies first (see CI for package list)
-# Then:
-cargo build --release
-./target/release/cosmic-comp
-```
-
-The compositor works with systemd, elogind or no init at all. `libsystemd` is
-a pure-Rust crate and the only C library needed is `libudev.so.1`; logind's
-D-Bus interface can come from systemd-logind or elogind. On a fully
-systemd-free system, `cargo build --release --no-default-features` drops the
-optional `sd_notify`, journald and logind integration entirely.
+Supported upstream tags are `epoch-1.12.0` and newer, plus pre-releases built
+from upstream master. Support for `epoch-1.11.0` and older was dropped. The
+in-tree `src/` snapshot is upstream base `0681eaf6` plus the common series, so
+a plain `cargo build` from this repository builds the patched compositor;
+`scripts/check-src-sync.sh` (run in CI) keeps that snapshot in sync with the
+series.
 
 ## Installation
 
-### Nix Profile
-
-```bash
-nix profile add github:grigio/cosmic-comp-traffic
-```
-
-### NixOS Module
-
-Add to your `configuration.nix`:
-
-```nix
-inputs.cosmic-comp-traffic.url = "github:grigio/cosmic-comp-traffic";
-
-{ config, pkgs, ... }:
-{
-  programs.cosmic-comp-traffic.enable = true;
-}
-```
-
-The module adds the package to `environment.systemPackages`. All packaging
-paths here are init-agnostic: they ship the compositor binary and its config
-data only. The session desktop file, user units and launcher belong to the
-session package (`cosmalia-session` for systemd, its dinit variant on
-systemd-free systems); no service from this repository is needed to run the
-compositor.
-
 ### Arch Linux
 
-Packages are built automatically for each upstream release and published to GitHub Releases. Install with:
+Packages are built and published to GitHub Releases for each upstream release.
+Install the newest one with the bundled helper (requires `gh`):
 
 ```bash
-# Download latest release
-gh release download -R grigio/cosmic-comp-traffic -p 'cosmic-comp-traffic-[0-9]*.pkg.tar.zst' -D /tmp/cosmic-comp-traffic
+./scripts/install-latest.sh
+# or a specific release:
+./scripts/install-latest.sh epoch-1.12.0
+```
+
+Or download and install manually:
+
+```bash
+gh release download -R grigio/cosmic-comp-traffic \
+  -p 'cosmic-comp-traffic-[0-9]*.pkg.tar.zst' -D /tmp/cosmic-comp-traffic
 sudo pacman -U /tmp/cosmic-comp-traffic/*.pkg.tar.zst
 ```
 
-The package is called `cosmic-comp-traffic`, provides/conflicts/replaces `cosmic-comp`, and installs the compositor binary and config data to the same paths.
+The package is called `cosmic-comp-traffic` and installs the compositor binary
+and config data (default keybindings and tiling exceptions).
 
 ### Fedora
 
-RPM packages are also built automatically for each upstream release and published to GitHub Releases. Install with:
+RPM packages are published to GitHub Releases in the same way:
 
 ```bash
-# Download latest release
-gh release download -R grigio/cosmic-comp-traffic -p 'cosmic-comp-traffic-[0-9]*.rpm' -D /tmp/cosmic-comp-traffic
+./scripts/install-latest.sh
+# or manually:
+gh release download -R grigio/cosmic-comp-traffic \
+  -p 'cosmic-comp-traffic-[0-9]*.rpm' -D /tmp/cosmic-comp-traffic
 sudo dnf install /tmp/cosmic-comp-traffic/*.rpm
 ```
 
-The package is called `cosmic-comp-traffic`, provides/conflicts/obsoletes `cosmic-comp`, and installs the compositor binary and config data to the same paths.
+The RPM is also named `cosmic-comp-traffic` and installs the same binary and
+config files.
 
-## Development
+All packages ship only the compositor binary and its config data. Session
+files (desktop entry, user units and launcher) belong to the session package —
+`cosmalia-session` on systemd systems, or its dinit variant on systemd-free
+systems. This repository installs no services or session files.
 
-### Nix DevShell
+## Init-system support
+
+The compositor works with systemd, elogind or no init at all. `libsystemd` is a
+pure-Rust crate, and the only C library required is `libudev.so.1` (provided by
+`systemd-libs` on systemd distros or `libudev` on systemd-free ones). Logind's
+D-Bus interface (`org.freedesktop.login1`) is provided by either
+systemd-logind or elogind.
+
+The default Cargo features include `systemd`, which enables `sd_notify`,
+journald logging and logind lid handling. On a fully systemd-free system a
+developer build can drop them with `cargo build --release --no-default-features`;
+packaged builds keep the default features.
+
+## Building from source
+
+### Prerequisites
+
+- Rust 1.95 (the `rust-toolchain.toml` selects it automatically)
+- `just` (optional, for the convenience recipes)
+- `pkg-config` and the native libraries for the Wayland/KMS stack:
+  `libudev`, `libgbm`/Mesa, `libxkbcommon`, `libwayland`, `libinput`,
+  `libseat`, `libdisplay-info`, `libpixman-1`, `fontconfig` and XCB
+
+On Debian/Ubuntu the development packages used by CI are:
 
 ```bash
-# Enter the development environment
-nix develop
+sudo apt-get install libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev \
+  libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev \
+  libdisplay-info-dev libpixman-1-dev
+```
 
-# Run tests
-cargo test
+### Build
 
-# Build
+```bash
+# Release build (uses the committed, already-patched src/ tree)
+just build-release
+# or without just:
 cargo build --release
 
-# Run clippy
-cargo clippy --all-features -- -D warnings
-
-# Check formatting
-cargo fmt --all -- --check
+# Run it
+./target/release/cosmic-comp
 ```
 
-### Running Tests
+To install the binary and config data system-wide:
 
 ```bash
-nix develop --command cargo test
+sudo just install
 ```
 
-### Maintenance
+`just install` places `cosmic-comp` in `/usr/bin` and the default keybindings
+and tiling exceptions in `/usr/share/cosmic`. It does not install session
+files; use `install-bare-session` only if you deliberately want the upstream
+bare-session files. Pass `rootdir=/some/staging/dir` to stage instead of
+installing into `/`.
 
-- Bump `[package].version` in `nixpkgs.toml` when the supported upstream epoch
-  changes, and regenerate `flake.lock` whenever flake inputs change.
+### Building the Arch package locally
 
-### CI Pipeline
+```bash
+./scripts/build-local.sh                 # newest upstream tag
+./scripts/build-local.sh 1.12.0          # specific upstream version
+```
 
-The CI runs:
-- **patch-sync** - `scripts/check-src-sync.sh` verifies `src/` matches the common series
-- **format** - `cargo fmt --all -- --check`
-- **clippy-check** - `cargo clippy --all-features -- -D warnings`
-- **check-features** - `cargo check` with various feature combinations
-- **test** - `cargo test --all-features` (with libseat built from source)
-
-The release workflow computes the effective patch list once and rewrites the
-RPM spec's `PatchN:` declarations and `git apply` lines, and the release notes
-from it. RPM patches are no longer declared by hand in the spec. Arch `pkgrel` and RPM
-`Release` come from the single `release-counter` file (CI fails if it is not
-greater than the highest published build); bump that file when a rebuild is
-needed. Before building a pre-release from an upstream ref, the workflow also
-runs `scripts/check-patches.sh --ref` against that ref.
+The script applies the patch series to a fresh upstream checkout in a scratch
+directory, runs `makepkg` and writes the package and its checksum to `./out/`.
+The package release number comes from `release-counter`, the single monotonic
+counter shared with the RPM spec and CI.
 
 ## GTK3 / GTK4 / libadwaita window controls
 
@@ -222,14 +191,66 @@ mirror the compositor patch in
 
 ## Configuration
 
-The compositor uses COSMIC's standard configuration system. See [cosmic-comp](https://github.com/pop-os/cosmic-comp) for configuration details.
+The compositor uses COSMIC's standard configuration system. See
+[cosmic-comp](https://github.com/pop-os/cosmic-comp) for configuration details.
+
+## Development
+
+```bash
+just fmt      # cargo fmt --all -- --check
+just check    # cargo clippy --all-features -- -D warnings
+just test     # cargo test --all-features
+```
+
+Or run the Cargo commands directly. The test suite needs `libseat`; CI builds
+and installs upstream `seatd` 0.9.1 with `-Dlibseat-builtin=enabled` before
+running `cargo test --all-features`.
+
+### Patch maintenance
+
+Run the validation scripts before sending changes:
+
+```bash
+./scripts/check-src-sync.sh      # src/ and metadata match base + series
+./scripts/check-patches.sh --fmt # series complete and applies to supported tags
+```
+
+`scripts/check-patches.sh` accepts `--offline` to skip fetching upstream tags,
+`--ref <rev>` to test an arbitrary ref, `--include-rc` to include fork
+pre-release tags and explicit tags such as `epoch-1.12.0`.
+
+When the supported upstream epoch changes, update the default version in the
+packaging metadata (`PKGBUILD`, `cosmic-comp-traffic.spec`) and the source base
+used by `scripts/check-src-sync.sh`; the sync check fails if they disagree. Bump
+`release-counter` only when a rebuild needs to be published. CI rejects a
+rebuild unless the counter is greater than the highest published build.
+
+### CI
+
+- **patch-sync** — `scripts/check-src-sync.sh` verifies `src/` matches the
+  common series and metadata is consistent
+- **patches** — `scripts/check-patches.sh --fmt` checks the series applies to
+  every supported tag
+- **format** — `cargo fmt --all -- --check`
+- **clippy-check** — `cargo clippy --all-features -- -D warnings`
+- **check-features** — `cargo check` with `--no-default-features`, `debug`,
+  `profile-with-tracy` and `profile-with-tracy-gpu`
+- **test** — `cargo test --all-features`
+
+Releases are built by the release workflow for Arch and Fedora RPM. It derives
+the effective patch list once, rewrites the RPM spec's `PatchN:` declarations
+and `git apply` lines from it, and uses that same list for the release notes.
+Pre-release builds require the tag `epoch-X.Y.Z-rc.N` and a `source_ref`; the
+workflow checks the common series against that ref first.
 
 ## Upstream
 
-This fork tracks [pop-os/cosmic-comp](https://github.com/pop-os/cosmic-comp). Patches are maintained in the `patches/` directory and applied automatically during build.
+This fork tracks [pop-os/cosmic-comp](https://github.com/pop-os/cosmic-comp).
+Patches are maintained in `patches/` and applied during package builds; the
+in-tree `src/` tree is regenerated from the upstream base with the same series.
 
 ## License
 
-GPL-3.0-only - see [LICENSE](LICENSE)
+GPL-3.0-only — see [LICENSE](LICENSE).
 
 Based on COSMIC Comp by System76/Pop!_OS, licensed under GPL-3.0-only.
