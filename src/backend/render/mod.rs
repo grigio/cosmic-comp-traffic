@@ -841,7 +841,7 @@ where
         .ok_or(OutputNoMode)?;
     let is_active_space = workspace.output == focused_output;
     let active_hint = if shell.active_hint {
-        theme.cosmic().active_hint as u8
+        crate::theme::active_hint_thickness(theme.cosmic())
     } else {
         0
     };

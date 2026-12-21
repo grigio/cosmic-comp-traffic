@@ -9,6 +9,9 @@ on:
     branches: [master]
     paths:
       - PKGBUILD
+      - cosmic-comp-traffic.spec
+      - release-counter
+      - nixpkgs.toml
       - 'patches/**'
       - 'scripts/**'
       - '.github/workflows/validate.yml'
@@ -16,6 +19,9 @@ on:
   pull_request:
     paths:
       - PKGBUILD
+      - cosmic-comp-traffic.spec
+      - release-counter
+      - nixpkgs.toml
       - 'patches/**'
       - 'scripts/**'
       - '.github/workflows/validate.yml'
@@ -54,3 +60,100 @@ jobs:
         # check the series against those tags rather than the moving tip of
         # upstream master, which can drift past the patches' rebase point.
         run: ./scripts/check-patches.sh --fmt
+
+  packaging-arch:
+    name: Arch package prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - name: Bootstrap git
+        run: pacman -Syu --noconfirm --needed --disable-download-timeout git
+
+      - uses: actions/checkout@v4
+
+      - name: Install prepare dependencies
+        run: pacman -S --noconfirm --needed --disable-download-timeout cargo ca-certificates
+
+      - name: Create build user
+        run: useradd -m builder
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/builder/.cargo/registry
+            /home/builder/.cargo/git
+          key: cargo-pkg-arch-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-pkg-arch-
+
+      - name: Prepare PKGBUILD
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' nixpkgs.toml | head -n 1)
+          [[ -n $version ]] || { echo "cannot read version from nixpkgs.toml" >&2; exit 1; }
+          pkgrel=$(cat release-counter)
+          work=$(mktemp -d)
+          cp PKGBUILD release-counter "$work/"
+          cp -R patches "$work/"
+          chown -R builder:builder "$work" /home/builder
+          echo "==> preparing PKGBUILD for cosmic-comp $version-$pkgrel"
+          # --nobuild still clones upstream, checks out the tag, applies the
+          # series, runs cargo fetch --locked and rewrites Cargo.toml, without
+          # compiling the compositor.
+          su builder -s /bin/bash -c \
+            "cd '$work' && COSMIC_COMP_VERSION='$version' COSMIC_COMP_PKGREL='$pkgrel' \
+             makepkg --nobuild --nodeps --noconfirm"
+
+  packaging-rpm:
+    name: Fedora RPM package prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: fedora:latest
+      options: --privileged
+    steps:
+      - name: Bootstrap git
+        run: dnf install -y git
+
+      - uses: actions/checkout@v4
+
+      - name: Install prepare dependencies
+        run: dnf install -y ca-certificates cargo curl gzip rpm-build tar
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            /root/.cargo/registry
+            /root/.cargo/git
+          key: cargo-pkg-rpm-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-pkg-rpm-
+
+      - name: Prepare RPM spec
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' nixpkgs.toml | head -n 1)
+          [[ -n $version ]] || { echo "cannot read version from nixpkgs.toml" >&2; exit 1; }
+          top=/tmp/rpmbuild
+          rm -rf "$top"
+          mkdir -p "$top"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cp cosmic-comp-traffic.spec "$top/SPECS/"
+          cp patches/common/*.patch "$top/SOURCES/"
+          if [[ -d patches/$version ]]; then
+            cp patches/$version/*.patch "$top/SOURCES/"
+          fi
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            -o "$top/SOURCES/cosmic-comp-epoch-${version}.tar.gz" \
+            "https://github.com/pop-os/cosmic-comp/archive/refs/tags/epoch-${version}.tar.gz"
+          echo "==> preparing RPM spec for cosmic-comp $version"
+          # -bp runs %prep only: %setup, git apply, the LTO/profile checks and
+          # cargo fetch --locked, then stops before the build.
+          rpmbuild -bp --nodeps \
+            --define "_topdir $top" \
+            --define "version $version" \
+            "$top/SPECS/cosmic-comp-traffic.spec"

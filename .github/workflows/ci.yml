@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+
 jobs:
   patch-sync:
     runs-on: ubuntu-latest
@@ -40,13 +43,28 @@ jobs:
         with:
           components: clippy
           rustflags: ""
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
       - name: System dependencies
         run: sudo apt-get update; sudo apt-get install libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev libdisplay-info-dev
       - name: Clippy
         run: cargo clippy --all-features -- -D warnings
 
   check-features:
+    name: Check features (${{ matrix.check.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - name: no-default-features
+            args: --no-default-features
+          - name: debug
+            args: --features debug
+          - name: profile-with-tracy
+            args: --features profile-with-tracy
+          - name: profile-with-tracy-gpu
+            args: --features profile-with-tracy-gpu
     steps:
       - name: Checkout sources
         uses: actions/checkout@v6
@@ -54,12 +72,14 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.check.name }}
       - name: System dependencies
         run: sudo apt-get update; sudo apt-get install libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libseat-dev libdisplay-info-dev
-      - run: cargo check --no-default-features
-      - run: cargo check --features debug
-      - run: cargo check --features profile-with-tracy
-      - run: cargo check --features profile-with-tracy-gpu
+      - name: Check feature
+        run: cargo check ${{ matrix.check.args }}
 
   test:
     runs-on: ubuntu-latest
@@ -70,6 +90,8 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
       - name: System dependencies
         run: sudo apt-get update; sudo apt-get install libudev-dev libgbm-dev libxkbcommon-dev libegl1-mesa-dev libwayland-dev libinput-dev libdbus-1-dev libsystemd-dev libdisplay-info-dev libpixman-1-dev meson ninja-build
       - name: Build and install Libseat

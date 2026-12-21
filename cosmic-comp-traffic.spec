@@ -41,6 +41,7 @@ Patch11:        0012-cargo-metadata.patch
 Patch12:        0014-just-recipes.patch
 Patch13:        0015-gtk4-traffic-lights.patch
 Patch14:        0016-libdisplay-info-0.4.patch
+Patch15:        0017-reduce-active-window-hint-thickness.patch
 # <<< RPM PATCH DECLARATIONS
 
 BuildRequires:  cargo
@@ -106,6 +107,7 @@ git apply --whitespace=nowarn -p1 %{_sourcedir}/0012-cargo-metadata.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0014-just-recipes.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0015-gtk4-traffic-lights.patch
 git apply --whitespace=nowarn -p1 %{_sourcedir}/0016-libdisplay-info-0.4.patch
+git apply --whitespace=nowarn -p1 %{_sourcedir}/0017-reduce-active-window-hint-thickness.patch
 # <<< RPM PATCH APPLICATION
 
 # Use thin LTO instead of fat LTO for faster builds. Fail loudly if upstream

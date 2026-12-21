@@ -20,6 +20,33 @@ pub(crate) fn active_window_hint(theme: &Theme) -> palette::Srgba {
     }
 }
 
+/// Fork default: cap the active-window hint outline thickness in logical
+/// pixels. cosmic-theme defaults the value to 3 px, which reads as a thick
+/// band with the compositor's feathered focus ring; keep it a thin outline.
+/// A theme value of 0 still disables the ring.
+const ACTIVE_HINT_MAX_THICKNESS: u8 = 1;
+
+pub(crate) fn active_hint_thickness(theme: &Theme) -> u8 {
+    clamp_active_hint(theme.active_hint)
+}
+
+fn clamp_active_hint(active_hint: u32) -> u8 {
+    active_hint.min(u32::from(ACTIVE_HINT_MAX_THICKNESS)) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_hint_thickness_is_capped() {
+        assert_eq!(clamp_active_hint(0), 0);
+        assert_eq!(clamp_active_hint(1), 1);
+        assert_eq!(clamp_active_hint(3), ACTIVE_HINT_MAX_THICKNESS);
+        assert_eq!(clamp_active_hint(u32::MAX), ACTIVE_HINT_MAX_THICKNESS);
+    }
+}
+
 pub fn watch_theme(handle: LoopHandle<'_, State>) -> Result<(), cosmic_config::Error> {
     let theme = cosmic::theme::system_preference();
     cosmic::icon_theme::set_default(theme.cosmic().icon_theme.clone());

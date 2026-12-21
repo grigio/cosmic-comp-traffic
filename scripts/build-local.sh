@@ -30,7 +30,7 @@ pkgrel=${COSMIC_COMP_PKGREL:-$(cat "$repo_dir/release-counter")}
 echo "==> cosmic-comp $version, pkgrel $pkgrel"
 
 cp "$repo_dir/PKGBUILD" "$work/"
-cp -r "$repo_dir/patches" "$work/"
+cp -R "$repo_dir/patches" "$work/"
 
 mkdir -p "$out_dir"
 cd "$work"

@@ -202,9 +202,10 @@ index d3266e60..154f712f 100644
      #if defined(DEBUG_FLAGS)
      if (tint == 1.0)
 diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
+index 75502106..b9439720 100644
 --- a/src/shell/element/window.rs
 +++ b/src/shell/element/window.rs
-@@ -5,9 +5,9 @@
+@@ -5,9 +5,9 @@ use crate::{
      },
      hooks::{Decorations, HOOKS},
      shell::{
@@ -216,7 +217,7 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
          grabs::{GrabType, ReleaseMode, ResizeEdge},
      },
      state::State,
-@@ -17,7 +17,16 @@
+@@ -17,7 +17,16 @@ use crate::{
      },
  };
  use calloop::LoopHandle;
@@ -234,7 +235,7 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
  use cosmic_comp_config::AppearanceConfig;
  use smithay::{
      backend::{
-@@ -68,7 +77,8 @@
+@@ -68,7 +77,8 @@ use wayland_backend::server::ObjectId;
  
  use super::CosmicSurface;
  
@@ -244,7 +245,7 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
  pub const RESIZE_BORDER: i32 = 10;
  
  #[derive(Clone, PartialEq, Eq, Hash)]
-@@ -503,6 +513,10 @@
+@@ -503,6 +513,10 @@ impl CosmicWindow {
              location
          };
  
@@ -255,7 +256,7 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
          let (mut geo, bg_divider) = self.0.with_program(|p| {
              (
                  SpaceElement::geometry(&p.window).to_f64(),
-@@ -696,6 +710,7 @@
+@@ -696,6 +710,7 @@ impl CosmicWindow {
  #[derive(Debug, Clone, Copy)]
  pub enum Message {
      DragStart,
@@ -263,7 +264,7 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
      Minimize,
      Maximize,
      Close,
-@@ -747,6 +762,26 @@
+@@ -747,6 +762,26 @@ impl Program for CosmicWindowInternal {
                      });
                  }
              }
@@ -290,7 +291,7 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
              Message::Minimize => {
                  if let Some(surface) = self.window.wl_surface().map(Cow::into_owned) {
                      loop_handle.insert_idle(move |state| {
-@@ -844,29 +879,269 @@
+@@ -844,29 +879,269 @@ impl Program for CosmicWindowInternal {
  #[derive(Debug)]
  pub struct DefaultDecorations;
  
@@ -298,18 +299,18 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
 +// close=red, minimize=green, maximize=yellow, right-aligned, glyph only on
 +// hover. libcosmic's header_bar() can only tint all three buttons with one
 +// colour, so the controls are built here instead.
-+const LIGHT_CLOSE: Color = Color::from_rgb(1.0, 0.3725, 0.3412); // #FF5F57
-+const LIGHT_MINIMIZE: Color = Color::from_rgb(0.1569, 0.7843, 0.2510); // #28C840
-+const LIGHT_MAXIMIZE: Color = Color::from_rgb(0.9961, 0.7373, 0.1804); // #FEBC2E
-+const LIGHT_INACTIVE: Color = Color::from_rgb(0.3882, 0.3882, 0.4); // #636366
++pub(crate) const LIGHT_CLOSE: Color = Color::from_rgb(1.0, 0.3725, 0.3412); // #FF5F57
++pub(crate) const LIGHT_MINIMIZE: Color = Color::from_rgb(0.1569, 0.7843, 0.2510); // #28C840
++pub(crate) const LIGHT_MAXIMIZE: Color = Color::from_rgb(0.9961, 0.7373, 0.1804); // #FEBC2E
++pub(crate) const LIGHT_INACTIVE: Color = Color::from_rgb(0.3882, 0.3882, 0.4); // #636366
 +
 +/// Diameter of a traffic light, matching macOS (and the 10px circles in the
 +/// labwc theme this copies).
-+const LIGHT_SIZE: f32 = 12.0;
++pub(crate) const LIGHT_SIZE: f32 = 12.0;
 +/// The mouse area extends 4px past each 12px circle, giving a 20x20 click
 +/// target while keeping the visible 8px gap and macOS' 20px centres. The hit
 +/// boxes touch but do not overlap, so each light owns its own clicks.
-+const LIGHT_HIT_PADDING: u16 = 4;
++pub(crate) const LIGHT_HIT_PADDING: u16 = 4;
 +const LIGHT_SPACING: u16 = 0;
 +/// Titlebar content height. Kept in sync with SSD_HEIGHT, which cosmic-comp
 +/// uses for hit-testing and window geometry.
@@ -572,7 +573,7 @@ diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
      }
  }
  
-@@ -899,12 +1179,17 @@
+@@ -899,12 +1174,17 @@ impl SpaceElement for CosmicWindow {
      }
      fn set_activate(&self, activated: bool) {
          if self.0.with_program(|p| p.activated != activated) {

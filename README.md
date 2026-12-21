@@ -178,9 +178,15 @@ links `~/.config/gtk-3.0/cosmic` to the same cosmic CSS directory and points
 COSMIC's settings daemon rewrites those generated files and replaces `gtk.css`
 with a symlink whenever a theme is applied. The compositor watches `gtk.css` and
 re-applies the override after a short debounce, so no manual re-run is needed
-after a theme change. If `apply_theme_global` is off, only the window-control
-rules are imported and GTK's colours are left alone. A `gtk.css` that is neither
-COSMIC's symlink nor managed by cosmic-comp is left untouched with a warning.
+after a theme change. Filesystem work and the initial install happen on a
+background thread, so compositor startup and the event loop never block on
+them. If `apply_theme_global` is off, only the window-control rules are imported
+and GTK's colours are left alone. A `gtk.css` that is neither COSMIC's symlink
+nor managed by cosmic-comp is left untouched with a warning.
+
+To opt out of the managed override entirely, replace `~/.config/gtk-4.0/gtk.css`
+with your own regular file that does not start with the managed marker (or a
+symlink outside `cosmic/`). The compositor will leave that file untouched.
 
 Chromium-based browsers such as Brave draw their own window buttons with
 Chromium Views rather than GTK widgets, so GTK CSS cannot restyle them.

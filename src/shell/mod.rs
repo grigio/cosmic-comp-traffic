@@ -4058,7 +4058,7 @@ impl Shell {
             GrabStartData::TabletTool { tool, data } => Trigger::Tool(tool.clone(), data.trigger),
         };
         let active_hint = if config.cosmic_conf.active_hint {
-            self.theme.cosmic().active_hint as u8
+            crate::theme::active_hint_thickness(self.theme.cosmic())
         } else {
             0
         };

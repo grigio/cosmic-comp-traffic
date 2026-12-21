@@ -15,10 +15,15 @@
 //! `@import`, so palette updates are picked up without touching them.
 
 use std::{
-    fs, io,
-    path::{Path, PathBuf},
+    fs,
+    io::{self, Write},
+    path::{Component, Path, PathBuf},
     process::Command,
-    sync::{Mutex, mpsc},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
     time::Duration,
 };
@@ -27,6 +32,37 @@ use anyhow::Result;
 use cosmic_config::CosmicConfigEntry;
 use notify::{RecursiveMode, Watcher};
 use tracing::{debug, warn};
+
+/// Requests from the compositor and filesystem events for the watcher thread.
+enum Event {
+    /// Re-apply the override (toolkit config changed).
+    Sync,
+    /// A change reported by the `gtk.css` watcher.
+    Watcher(notify::Result<notify::Event>),
+}
+
+impl Event {
+    fn is_relevant(&self) -> bool {
+        match self {
+            Self::Sync => true,
+            Self::Watcher(Ok(event)) => event
+                .paths
+                .iter()
+                .any(|path| path.file_name().is_some_and(|name| name == "gtk.css")),
+            Self::Watcher(Err(err)) => {
+                debug!(?err, "GTK config watch error");
+                false
+            }
+        }
+    }
+}
+
+/// Set once the watcher thread is running. `sync()` only enqueues work, so
+/// callers on the compositor event loop never do filesystem I/O.
+static SYNC_TX: OnceLock<mpsc::Sender<Event>> = OnceLock::new();
+
+/// Unique suffix for temporary files written next to their destination.
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Marks a `gtk.css` this module is allowed to replace. COSMIC's settings
 /// daemon rewrites its own symlink after every theme change, so a file without
@@ -344,19 +380,36 @@ impl Mode {
 
 /// Install the override and keep watching `gtk.css` for the settings daemon
 /// replacing it on the next theme change.
+///
+/// The filesystem work and the initial install run on the watcher thread so
+/// compositor startup and the event loop never block on disk I/O or on
+/// `gtk4-update-icon-cache`.
 pub fn install_and_watch() {
-    sync();
     if let Err(err) = watch() {
         warn!(
             ?err,
             "Failed to watch GTK config for the traffic-light override"
         );
+        // Without the worker, still install the override on this thread.
+        sync_now();
     }
 }
 
-/// Re-apply the override. Cheap enough to call on every toolkit config change;
-/// files are only rewritten when their content actually differs.
+/// Queue a re-apply of the override on the watcher thread. Cheap enough to
+/// call on every toolkit config change; files are only rewritten when their
+/// content actually differs.
 pub fn sync() {
+    let Some(tx) = SYNC_TX.get() else {
+        sync_now();
+        return;
+    };
+    // The channel is unbounded, so this only fails when the worker is gone.
+    if tx.send(Event::Sync).is_err() {
+        sync_now();
+    }
+}
+
+fn sync_now() {
     static LOCK: Mutex<()> = Mutex::new(());
     let _guard = LOCK.lock().unwrap_or_else(|err| err.into_inner());
     match sync_inner() {
@@ -397,12 +450,7 @@ fn sync_at(paths: &Paths, apply_theme: bool) -> Result<bool> {
     // COSMIC links gtk-3.0/gtk.css at the GTK4 generated file too. GTK3
     // resolves @import relative to gtk-3.0/, so give it a cosmic/ symlink as
     // well; both toolkits then read the same override and stay in sync.
-    let gtk3_cosmic = paths.gtk3.join("cosmic");
-    if fs::symlink_metadata(&gtk3_cosmic).is_err()
-        && let Err(err) = std::os::unix::fs::symlink(&paths.cosmic, &gtk3_cosmic)
-    {
-        warn!(?err, path = %gtk3_cosmic.display(), "Failed to link GTK3 cosmic config");
-    }
+    install_gtk3_cosmic_link(paths);
 
     let css = gtk_css(current_mode(&paths.gtk4.join("gtk.css")), apply_theme);
 
@@ -467,7 +515,8 @@ fn install_gtk_css(path: &Path, contents: &str, cosmic: &Path) -> io::Result<boo
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             if is_cosmic_css(path, cosmic) {
-                fs::remove_file(path)?;
+                // rename() replaces the symlink atomically, so there is no
+                // window where gtk.css is missing.
                 write_atomic(path, contents.as_bytes())?;
                 Ok(true)
             } else {
@@ -501,19 +550,115 @@ fn install_gtk_css(path: &Path, contents: &str, cosmic: &Path) -> io::Result<boo
 
 /// COSMIC's settings daemon symlinks `gtk.css` to `cosmic/dark.css` or
 /// `cosmic/light.css`. Anything else is a user file we must not clobber.
+/// Resolve `.`/`..` and symlinked parents so equivalent spellings match.
 fn is_cosmic_css(path: &Path, cosmic: &Path) -> bool {
-    let Ok(target) = fs::read_link(path) else {
+    let Some(resolved) = resolve_link_target(path) else {
         return false;
     };
-    let target = if target.is_absolute() {
+    let cosmic = canonical_or_normalized(cosmic);
+    resolved == cosmic.join("dark.css") || resolved == cosmic.join("light.css")
+}
+
+/// Resolve a symlink to its target path, canonicalizing the target's parent
+/// directory when it exists. Works for dangling links because the target file
+/// itself does not have to exist.
+fn resolve_link_target(path: &Path) -> Option<PathBuf> {
+    let target = fs::read_link(path).ok()?;
+    let joined = if target.is_absolute() {
         target
     } else {
-        match path.parent() {
-            Some(parent) => parent.join(target),
-            None => target,
-        }
+        path.parent()?.join(target)
     };
-    target == cosmic.join("dark.css") || target == cosmic.join("light.css")
+    let file = joined.file_name()?.to_os_string();
+    let parent = joined.parent()?;
+    let parent = canonical_or_normalized(parent);
+    Some(parent.join(file))
+}
+
+fn canonical_or_normalized(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| normalize_lexically(path))
+}
+
+fn normalize_lexically(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match normalized.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    normalized.pop();
+                }
+                Some(Component::RootDir) => {}
+                _ => normalized.push(".."),
+            },
+            _ => normalized.push(component.as_os_str()),
+        }
+    }
+    normalized
+}
+
+/// Point `~/.config/gtk-3.0/cosmic` at the GTK4 `cosmic/` directory with a
+/// relative link, upgrading our own older absolute link if present and leaving
+/// foreign files or links untouched.
+fn install_gtk3_cosmic_link(paths: &Paths) {
+    if let Err(err) = link_gtk3_cosmic(paths) {
+        warn!(
+            ?err,
+            path = %paths.gtk3.join("cosmic").display(),
+            "Failed to link GTK3 cosmic config"
+        );
+    }
+}
+
+fn link_gtk3_cosmic(paths: &Paths) -> io::Result<()> {
+    let gtk3_cosmic = paths.gtk3.join("cosmic");
+    let Some(gtk4_name) = paths.gtk4.file_name() else {
+        return Ok(());
+    };
+    // gtk-3.0 and gtk-4.0 are sibling config directories, so this stays valid
+    // when the config directory is moved or shared.
+    let desired = Path::new("..").join(gtk4_name).join("cosmic");
+
+    match fs::symlink_metadata(&gtk3_cosmic) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            let current = fs::read_link(&gtk3_cosmic)?;
+            if current == desired {
+                return Ok(());
+            }
+            let points_to_cosmic = resolve_link_target(&gtk3_cosmic)
+                .is_some_and(|target| target == canonical_or_normalized(&paths.cosmic));
+            if points_to_cosmic {
+                // Upgrade an older absolute link (or equivalent spelling) to
+                // the portable relative form.
+                replace_symlink(&gtk3_cosmic, &desired)?;
+            } else {
+                warn!(
+                    path = %gtk3_cosmic.display(),
+                    target = %current.display(),
+                    "GTK3 cosmic symlink points elsewhere; leaving it untouched"
+                );
+            }
+        }
+        Ok(_) => {
+            warn!(
+                path = %gtk3_cosmic.display(),
+                "GTK3 cosmic path exists and is not a symlink; leaving it untouched"
+            );
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            replace_symlink(&gtk3_cosmic, &desired)?;
+        }
+        Err(err) => return Err(err),
+    }
+    Ok(())
+}
+
+fn replace_symlink(link: &Path, target: &Path) -> io::Result<()> {
+    let tmp = temp_sibling(link);
+    std::os::unix::fs::symlink(target, &tmp)?;
+    fs::rename(&tmp, link).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })
 }
 
 fn write_if_changed(path: &Path, contents: &[u8]) -> io::Result<bool> {
@@ -524,9 +669,33 @@ fn write_if_changed(path: &Path, contents: &[u8]) -> io::Result<bool> {
     Ok(true)
 }
 
+fn temp_sibling(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("config");
+    let file_name = format!(
+        ".{name}.tmp.{}.{}",
+        std::process::id(),
+        TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    );
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(file_name),
+        _ => PathBuf::from(file_name),
+    }
+}
+
 fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, contents)?;
+    let tmp = temp_sibling(path);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    let mut file = options.open(&tmp)?;
+    if let Err(err) = file.write_all(contents) {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    drop(file);
     fs::rename(&tmp, path).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
     })
@@ -546,8 +715,11 @@ fn watch() -> Result<()> {
     };
 
     let (tx, rx) = mpsc::channel();
-    let mut watcher = notify::recommended_watcher(move |event| {
-        let _ = tx.send(event);
+    let mut watcher = notify::recommended_watcher({
+        let tx = tx.clone();
+        move |event| {
+            let _ = tx.send(Event::Watcher(event));
+        }
     })?;
     watcher.watch(&paths.gtk4, RecursiveMode::NonRecursive)?;
     watcher.watch(&paths.gtk3, RecursiveMode::NonRecursive)?;
@@ -557,22 +729,19 @@ fn watch() -> Result<()> {
         .spawn(move || {
             // Keep the watcher alive for as long as the thread runs.
             let _watcher = watcher;
+            // Perform the initial install off the compositor thread.
+            sync_now();
             loop {
                 match rx.recv() {
-                    Ok(Ok(event)) => {
-                        if !event
-                            .paths
-                            .iter()
-                            .any(|path| path.file_name().is_some_and(|name| name == "gtk.css"))
-                        {
+                    Ok(event) => {
+                        if !event.is_relevant() {
                             continue;
                         }
                         // Coalesce the burst of events a theme change produces
                         // (remove, symlink, our own write) before re-applying.
-                        while let Ok(Ok(_)) = rx.recv_timeout(Duration::from_millis(200)) {}
-                        sync();
+                        while rx.recv_timeout(Duration::from_millis(200)).is_ok() {}
+                        sync_now();
                     }
-                    Ok(Err(err)) => debug!(?err, "GTK config watch error"),
                     Err(err) => {
                         debug!(?err, "GTK config watcher stopped");
                         break;
@@ -581,6 +750,7 @@ fn watch() -> Result<()> {
             }
         })?;
 
+    let _ = SYNC_TX.set(tx);
     Ok(())
 }
 
@@ -634,7 +804,7 @@ mod tests {
         assert_eq!(fs::read_to_string(paths.gtk3.join("gtk.css")).unwrap(), css);
         assert_eq!(
             fs::read_link(paths.gtk3.join("cosmic")).unwrap(),
-            paths.cosmic
+            gtk3_cosmic_link(&paths)
         );
         assert!(
             paths
@@ -649,6 +819,90 @@ mod tests {
                 .is_file()
         );
         let _ = fs::remove_dir_all(root);
+    }
+
+    fn gtk3_cosmic_link(paths: &Paths) -> PathBuf {
+        Path::new("..")
+            .join(paths.gtk4.file_name().unwrap())
+            .join("cosmic")
+    }
+
+    #[test]
+    fn recognizes_cosmic_css_with_dot_segments() {
+        let (root, paths) = temp_paths();
+        fs::create_dir_all(&paths.cosmic).unwrap();
+        std::os::unix::fs::symlink("./cosmic/dark.css", paths.gtk4.join("gtk.css")).unwrap();
+
+        sync_at(&paths, true).unwrap();
+        let gtk_css_path = paths.gtk4.join("gtk.css");
+        assert!(
+            !fs::symlink_metadata(&gtk_css_path)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        let css = fs::read_to_string(gtk_css_path).unwrap();
+        assert!(css.contains("@import \"cosmic/dark.css\";"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn upgrades_absolute_gtk3_cosmic_symlink_to_relative() {
+        let (root, paths) = temp_paths();
+        fs::create_dir_all(&paths.gtk3).unwrap();
+        std::os::unix::fs::symlink(&paths.cosmic, paths.gtk3.join("cosmic")).unwrap();
+
+        sync_at(&paths, true).unwrap();
+        assert_eq!(
+            fs::read_link(paths.gtk3.join("cosmic")).unwrap(),
+            gtk3_cosmic_link(&paths)
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn leaves_foreign_gtk3_cosmic_symlink_untouched() {
+        let (root, paths) = temp_paths();
+        fs::create_dir_all(&paths.gtk3).unwrap();
+        std::os::unix::fs::symlink("elsewhere", paths.gtk3.join("cosmic")).unwrap();
+
+        sync_at(&paths, true).unwrap();
+        assert_eq!(
+            fs::read_link(paths.gtk3.join("cosmic")).unwrap(),
+            Path::new("elsewhere")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn css_palette_and_sizes_match_compositor_constants() {
+        use crate::shell::element::window::{
+            LIGHT_CLOSE, LIGHT_HIT_PADDING, LIGHT_INACTIVE, LIGHT_MAXIMIZE, LIGHT_MINIMIZE,
+            LIGHT_SIZE,
+        };
+
+        fn color_hex(color: cosmic::iced::Color) -> String {
+            let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+            format!(
+                "#{:02x}{:02x}{:02x}",
+                channel(color.r),
+                channel(color.g),
+                channel(color.b)
+            )
+        }
+
+        let css = TRAFFIC_LIGHTS_CSS.to_ascii_lowercase();
+        for color in [LIGHT_CLOSE, LIGHT_MINIMIZE, LIGHT_MAXIMIZE, LIGHT_INACTIVE] {
+            let hex = color_hex(color);
+            assert!(
+                css.contains(&format!("background-color: {hex};")),
+                "CSS is missing the compositor color {hex}"
+            );
+        }
+        let size = LIGHT_SIZE as u32;
+        let hit_box = size + 2 * u32::from(LIGHT_HIT_PADDING);
+        assert!(css.contains(&format!("min-width: {size}px;")));
+        assert!(css.contains(&format!("min-width: {hit_box}px;")));
     }
 
     #[test]

@@ -883,18 +883,18 @@ pub struct DefaultDecorations;
 // close=red, minimize=green, maximize=yellow, right-aligned, glyph only on
 // hover. libcosmic's header_bar() can only tint all three buttons with one
 // colour, so the controls are built here instead.
-const LIGHT_CLOSE: Color = Color::from_rgb(1.0, 0.3725, 0.3412); // #FF5F57
-const LIGHT_MINIMIZE: Color = Color::from_rgb(0.1569, 0.7843, 0.2510); // #28C840
-const LIGHT_MAXIMIZE: Color = Color::from_rgb(0.9961, 0.7373, 0.1804); // #FEBC2E
-const LIGHT_INACTIVE: Color = Color::from_rgb(0.3882, 0.3882, 0.4); // #636366
+pub(crate) const LIGHT_CLOSE: Color = Color::from_rgb(1.0, 0.3725, 0.3412); // #FF5F57
+pub(crate) const LIGHT_MINIMIZE: Color = Color::from_rgb(0.1569, 0.7843, 0.2510); // #28C840
+pub(crate) const LIGHT_MAXIMIZE: Color = Color::from_rgb(0.9961, 0.7373, 0.1804); // #FEBC2E
+pub(crate) const LIGHT_INACTIVE: Color = Color::from_rgb(0.3882, 0.3882, 0.4); // #636366
 
 /// Diameter of a traffic light, matching macOS (and the 10px circles in the
 /// labwc theme this copies).
-const LIGHT_SIZE: f32 = 12.0;
+pub(crate) const LIGHT_SIZE: f32 = 12.0;
 /// The mouse area extends 4px past each 12px circle, giving a 20x20 click
 /// target while keeping the visible 8px gap and macOS' 20px centres. The hit
 /// boxes touch but do not overlap, so each light owns its own clicks.
-const LIGHT_HIT_PADDING: u16 = 4;
+pub(crate) const LIGHT_HIT_PADDING: u16 = 4;
 const LIGHT_SPACING: u16 = 0;
 /// Titlebar content height. Kept in sync with SSD_HEIGHT, which cosmic-comp
 /// uses for hit-testing and window geometry.

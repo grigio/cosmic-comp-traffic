@@ -93,6 +93,19 @@ if [[ ${spec_patches[*]:-} != "${series_patches[*]:-}" ]]; then
   status=1
 fi
 
+# The spec declares patches and also applies them by explicit filename; keep
+# the application block from drifting away from the declarations.
+mapfile -t spec_apply < <(sed -n \
+  '/^# >>> RPM PATCH APPLICATION$/,/^# <<< RPM PATCH APPLICATION$/ {
+     s|^git apply .*/\([^/]*\.patch\)$|\1|p
+   }' cosmic-comp-traffic.spec)
+if [[ ${spec_apply[*]:-} != "${series_patches[*]:-}" ]]; then
+  echo "ERROR: RPM spec patch application list does not match patches/series" >&2
+  echo "  spec:   ${spec_apply[*]:-}" >&2
+  echo "  series: ${series_patches[*]:-}" >&2
+  status=1
+fi
+
 # Build metadata consumed by the Nix/Cargo paths. The worktree already has the
 # patch stack applied, so this catches drift outside src/ as well.
 for file in Cargo.toml Cargo.lock build.rs justfile cargo.just i18n.toml \
